@@ -1,36 +1,11 @@
-import test from 'ava'
-import { isObject } from '../utils/is.js'
-import mapTransform, { set, ifelse } from '../index.js'
+import test from 'node:test'
+import assert from 'node:assert/strict'
+
+import { mapTransformSync, mapTransformAsync } from '../mapTransform.js'
 
 // Tests
 
-test('should map with ifelse', async (t) => {
-  const isPublished = async (data: unknown) =>
-    isObject(data) && !!data.published
-  const def = [
-    'content.article',
-    {
-      title: 'content.heading',
-      published: 'published',
-    },
-    ifelse(isPublished, set('articles[]'), set('drafts[]')),
-  ]
-  const data = {
-    content: {
-      article: {
-        content: { heading: 'Heading 1' },
-        published: false,
-      },
-    },
-  }
-  const expected = { drafts: [{ title: 'Heading 1', published: false }] }
-
-  const ret = await mapTransform(def)(data)
-
-  t.deepEqual(ret, expected)
-})
-
-test('should run `then` pipeline when transform returns true', async (t) => {
+test('should run `then` pipeline when transform returns true', () => {
   const def = [
     'content',
     {
@@ -44,12 +19,12 @@ test('should run `then` pipeline when transform returns true', async (t) => {
   }
   const expected = { title: 'The heading' }
 
-  const ret = await mapTransform(def)(data)
+  const ret = mapTransformSync(def)(data)
 
-  t.deepEqual(ret, expected)
+  assert.deepEqual(ret, expected)
 })
 
-test('should run `else` pipeline when transform returns false', async (t) => {
+test('should run `else` pipeline when transform returns false', () => {
   const def = [
     'content',
     {
@@ -63,12 +38,57 @@ test('should run `else` pipeline when transform returns false', async (t) => {
   }
   const expected = { title: 'The title' }
 
-  const ret = await mapTransform(def)(data)
+  const ret = mapTransformSync(def)(data)
 
-  t.deepEqual(ret, expected)
+  assert.deepEqual(ret, expected)
 })
 
-test('should return undefined from else pipeline', async (t) => {
+test('should run async condition pipeline ', async () => {
+  const isFalse = () => () => async () => false
+  const def = [
+    'content',
+    {
+      $if: { $transform: 'isFalse' },
+      then: { title: 'heading' },
+      else: { title: 'title' },
+    },
+  ]
+  const data = {
+    content: { heading: 'The heading', title: 'The title', section: 'sports' },
+  }
+  const options = { transformers: { isFalse } }
+  const expected = { title: 'The title' }
+
+  const ret = await mapTransformAsync(def, options)(data)
+
+  assert.deepEqual(ret, expected)
+})
+
+test('should run with set pipeline', () => {
+  const def = [
+    'content.article',
+    {
+      title: 'content.heading',
+      published: 'published',
+    },
+    { $if: 'published', then: '>articles[]', else: '>drafts[]' },
+  ]
+  const data = {
+    content: {
+      article: {
+        content: { heading: 'Heading 1' },
+        published: false,
+      },
+    },
+  }
+  const expected = { drafts: [{ title: 'Heading 1', published: false }] }
+
+  const ret = mapTransformSync(def)(data)
+
+  assert.deepEqual(ret, expected)
+})
+
+test('should return undefined from else pipeline', () => {
   const def = [
     'content',
     {
@@ -81,12 +101,12 @@ test('should return undefined from else pipeline', async (t) => {
     content: { heading: 'The heading', title: 'The title', section: 'sports' },
   }
 
-  const ret = await mapTransform(def)(data)
+  const ret = mapTransformSync(def)(data)
 
-  t.is(ret, undefined)
+  assert.equal(ret, undefined)
 })
 
-test('should run $if deeper in the structure', async (t) => {
+test('should run $if deeper in the structure', () => {
   const def = [
     'content',
     {
@@ -104,12 +124,12 @@ test('should run $if deeper in the structure', async (t) => {
   }
   const expected = { articles: [{ title: 'The heading' }] }
 
-  const ret = await mapTransform(def)(data)
+  const ret = mapTransformSync(def)(data)
 
-  t.deepEqual(ret, expected)
+  assert.deepEqual(ret, expected)
 })
 
-test('should support $and - matching', async (t) => {
+test('should support $and - matching', () => {
   const def = [
     'content',
     {
@@ -133,12 +153,12 @@ test('should support $and - matching', async (t) => {
   }
   const expected = { title: 'The heading' }
 
-  const ret = await mapTransform(def)(data)
+  const ret = mapTransformSync(def)(data)
 
-  t.deepEqual(ret, expected)
+  assert.deepEqual(ret, expected)
 })
 
-test('should support $and - not matching', async (t) => {
+test('should support $and - not matching', () => {
   const def = [
     'content',
     {
@@ -162,12 +182,12 @@ test('should support $and - not matching', async (t) => {
   }
   const expected = { title: 'The title' }
 
-  const ret = await mapTransform(def)(data)
+  const ret = mapTransformSync(def)(data)
 
-  t.deepEqual(ret, expected)
+  assert.deepEqual(ret, expected)
 })
 
-test('should support $and - matching in reverse', async (t) => {
+test('should support $and - matching in reverse', () => {
   const def = [
     'content',
     {
@@ -193,12 +213,12 @@ test('should support $and - matching in reverse', async (t) => {
     },
   }
 
-  const ret = await mapTransform(def)(data, { rev: true })
+  const ret = mapTransformSync(def)(data, { rev: true })
 
-  t.deepEqual(ret, expected)
+  assert.deepEqual(ret, expected)
 })
 
-test('should support $and - not matching in reverse', async (t) => {
+test('should support $and - not matching in reverse', () => {
   const def = [
     'content',
     {
@@ -224,12 +244,12 @@ test('should support $and - not matching in reverse', async (t) => {
     },
   }
 
-  const ret = await mapTransform(def)(data, { rev: true })
+  const ret = mapTransformSync(def)(data, { rev: true })
 
-  t.deepEqual(ret, expected)
+  assert.deepEqual(ret, expected)
 })
 
-test('should support $or - matching', async (t) => {
+test('should support $or - matching', () => {
   const def = [
     'content',
     {
@@ -253,18 +273,18 @@ test('should support $or - matching', async (t) => {
   }
   const expected = { title: 'The heading' }
 
-  const ret = await mapTransform(def)(data)
+  const ret = mapTransformSync(def)(data)
 
-  t.deepEqual(ret, expected)
+  assert.deepEqual(ret, expected)
 })
 
-test('should support $or - matching with root', async (t) => {
+test('should support $or - matching with root', () => {
   const def = [
     'content',
     {
       $if: {
         $or: [
-          { $transform: 'compare', path: 'section', match: 'news' },
+          { $transform: 'compare', path: 'section', match: 'sports' },
           { $transform: 'compare', path: '^^.acceptAll', match: true },
         ],
       },
@@ -283,12 +303,12 @@ test('should support $or - matching with root', async (t) => {
   }
   const expected = { title: 'The heading' }
 
-  const ret = await mapTransform(def)(data)
+  const ret = mapTransformSync(def)(data)
 
-  t.deepEqual(ret, expected)
+  assert.deepEqual(ret, expected)
 })
 
-test('should support $or - not matching', async (t) => {
+test('should support $or - not matching', () => {
   const def = [
     'content',
     {
@@ -312,12 +332,12 @@ test('should support $or - not matching', async (t) => {
   }
   const expected = { title: 'The title' }
 
-  const ret = await mapTransform(def)(data)
+  const ret = mapTransformSync(def)(data)
 
-  t.deepEqual(ret, expected)
+  assert.deepEqual(ret, expected)
 })
 
-test('should support $not', async (t) => {
+test('should support $not', () => {
   const def = [
     'content',
     {
@@ -332,13 +352,13 @@ test('should support $not', async (t) => {
     content: {
       heading: 'The heading',
       title: 'The title',
-      section: 'sports',
+      section: 'news',
       archived: false,
     },
   }
-  const expected = { title: 'The heading' }
+  const expected = { title: 'The title' }
 
-  const ret = await mapTransform(def)(data)
+  const ret = mapTransformSync(def)(data)
 
-  t.deepEqual(ret, expected)
+  assert.deepEqual(ret, expected)
 })

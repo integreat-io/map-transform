@@ -1,6 +1,6 @@
 import { isObject } from '../utils/is.js'
-import { revFromState } from '../utils/stateHelpers.js'
-import type { Transformer } from '../types.js'
+import xor from '../utils/xor.js'
+import type { Transformer } from '../typesNext.js'
 
 export interface KeyValue {
   key: string | number
@@ -13,7 +13,7 @@ const isExplodedArray = (data: unknown[]) =>
 
 const setValueOnKey = (
   target: unknown[] | Record<string, unknown>,
-  keyValue: unknown
+  keyValue: unknown,
 ) => {
   if (isObject(keyValue)) {
     const { key, value } = keyValue
@@ -32,7 +32,7 @@ function doImplode(data: unknown) {
       setValueOnKey,
       isExplodedArray(data)
         ? ([] as unknown[])
-        : ({} as Record<string, unknown>)
+        : ({} as Record<string, unknown>),
     )
   } else {
     return undefined
@@ -55,8 +55,8 @@ function doExplode(data: unknown): unknown[] | undefined {
 }
 
 function explodeOrImplode(isImplode: boolean): Transformer {
-  return () => () => async (data, state) =>
-    revFromState(state, isImplode) ? doImplode(data) : doExplode(data)
+  return () => () => (data, state) =>
+    xor(state.isRev, isImplode) ? doImplode(data) : doExplode(data)
 }
 
 export const explode: Transformer = explodeOrImplode(false)

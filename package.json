@@ -1,6 +1,6 @@
 {
   "name": "map-transform",
-  "version": "1.5.4",
+  "version": "1.6.0-rc.11",
   "description": "Map and transform objects with mapping definitions",
   "author": "Kjell-Morten Bratsberg Thorsen <kjellmorten@integreat.io>",
   "license": "ISC",
@@ -23,40 +23,57 @@
     },
     "./types.js": {
       "types": "./dist/types.d.ts"
+    },
+    "./next": {
+      "import": "./dist/mapTransform.js",
+      "types": "./dist/mapTransform.d.ts"
+    },
+    "./typesNext.js": {
+      "types": "./dist/typesNext.d.ts"
     }
   },
+  "files": [
+    "dist",
+    "!dist/**/*.map",
+    "!dist/**/*.test.*",
+    "!dist/**/tests",
+    "!dist/**/performance",
+    "WRITING_PIPELINES.md"
+  ],
   "scripts": {
-    "test": "npm run build && c8 --reporter=text-summary ava --config ./ava-dist.config.js",
+    "test": "node --import tsx --test --enable-source-maps --experimental-test-coverage --test-reporter node-test-reporter 'src/**/*.test.ts'",
+    "test:legacy": "node --import tsx --no-deprecation --test --enable-source-maps src/*.test.ts src/**/*.test.ts",
     "test:watch": "npm run dev",
-    "dev": "ava --watch",
-    "perf": "ava --watch --config ./ava-perf.config.js",
+    "dev": "node --import tsx --test --enable-source-maps --test-reporter node-test-reporter --watch 'src/**/*.test.ts' || exit 0",
+    "test:perf": "node --import tsx --test --enable-source-maps --test-reporter node-test-reporter 'src/legacy/performance/**/*.ts'",
     "build": "tsc",
-    "prepublish": "npm run build",
-    "coverage": "c8 report",
-    "lint": "eslint --ext .ts src",
-    "verify": "npm run lint && npm test"
+    "prepublishOnly": "npm run build",
+    "lint": "eslint src",
+    "format": "prettier --write \"**/*.{ts,tsx,md}\"",
+    "check-types": "tsc --noEmit --strict",
+    "verify": "npm run lint && npm run check-types && npm test"
   },
   "repository": {
     "type": "git",
     "url": "git+https://github.com/integreat-io/map-transform.git"
   },
   "engines": {
-    "node": ">= 14"
+    "node": ">= 18.19"
   },
   "bugs": {
     "url": "https://github.com/integreat-io/map-transform/issues"
   },
   "homepage": "https://github.com/integreat-io/map-transform#readme",
   "dependencies": {
-    "deepmerge": "^4.3.1",
+    "deepmerge-ts": "^8.0.2",
     "map-any": "^1.0.0"
   },
   "devDependencies": {
-    "@integreat/ts-dev-setup": "^6.0.4",
+    "@integreat/ts-dev-setup": "^10.0.0",
     "@types/deep-freeze": "^0.1.5",
-    "@types/node": "^22.17.1",
-    "@types/sinon": "^17.0.4",
+    "@types/node": "^26.6.11",
+    "@types/sinon": "^22.0.2",
     "deep-freeze": "0.0.1",
-    "sinon": "^21.0.0"
+    "sinon": "^22.1.0"
   }
 }

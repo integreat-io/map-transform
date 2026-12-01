@@ -1,12 +1,12 @@
 import mapAny from 'map-any'
 import { escapeValue, unescapeValue } from '../utils/escape.js'
 import type {
+  Dictionaries,
   Dictionary,
   DictionaryValue,
-  Dictionaries,
   TransformerProps,
   Transformer,
-} from '../types.js'
+} from '../typesNext.js'
 import xor from '../utils/xor.js'
 
 export interface Props extends TransformerProps {

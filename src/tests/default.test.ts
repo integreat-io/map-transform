@@ -1,38 +1,38 @@
-import test from 'ava'
-import mapTransform, { alt, fwd, rev, transform } from '../index.js'
-import { value } from '../transformers/value.js'
-import { get } from '../operations/getSet.js'
+import test from 'node:test'
+import assert from 'node:assert/strict'
+
+import { mapTransformSync } from '../mapTransform.js'
 
 // Tests
 
-test('should use default value', async (t) => {
+test('should use $alt to provide a default value', () => {
   const def = {
     $iterate: true,
-    title: [alt('content.heading', transform(value('Default heading')))],
+    title: { $alt: ['content.heading', { $value: 'Default heading' }] },
   }
   const data = [{ content: {} }, { content: { heading: 'From data' } }]
   const expected = [{ title: 'Default heading' }, { title: 'From data' }]
 
-  const ret = await mapTransform(def)(data)
+  const ret = mapTransformSync(def)(data)
 
-  t.deepEqual(ret, expected)
+  assert.deepEqual(ret, expected)
 })
 
-test('should use default value on root', async (t) => {
-  const def = alt(transform(value('No value')))
+test('should use $alt with only one pipeline', () => {
+  const def = { $alt: [{ $value: 'No value' }] }
   const data = undefined
   const expected = 'No value'
 
-  const ret = await mapTransform(def)(data)
+  const ret = mapTransformSync(def)(data)
 
-  t.deepEqual(ret, expected)
+  assert.deepEqual(ret, expected)
 })
 
-test('should use default value for null', async (t) => {
+test('should treat null as a non-value', () => {
   const optionsWithNullAsNoValue = { nonvalues: [undefined, null] }
   const def = {
     $iterate: true,
-    title: [alt('content.heading', transform(value('Default heading')))],
+    title: { $alt: ['content.heading', { $value: 'Default heading' }] },
   }
   const data = [
     { content: { heading: null } },
@@ -40,28 +40,33 @@ test('should use default value for null', async (t) => {
   ]
   const expected = [{ title: 'Default heading' }, { title: 'From data' }]
 
-  const ret = await mapTransform(def, optionsWithNullAsNoValue)(data)
+  const ret = mapTransformSync(def, optionsWithNullAsNoValue)(data)
 
-  t.deepEqual(ret, expected)
+  assert.deepEqual(ret, expected)
 })
 
-test('should use default value in array', async (t) => {
+test('should run $alt in iteration', () => {
   const def = {
     $iterate: true,
-    id: [alt('id', get('key'))],
+    id: { $alt: ['id', 'key'] },
   }
   const data = [{ id: 'id1', key: 'key1' }, { key: 'key2' }]
   const expected = [{ id: 'id1' }, { id: 'key2' }]
 
-  const ret = await mapTransform(def)(data)
+  const ret = mapTransformSync(def)(data)
 
-  t.deepEqual(ret, expected)
+  assert.deepEqual(ret, expected)
 })
 
-test('should use default value in reverse', async (t) => {
+test('should run $alt in reverse', () => {
   const def = {
     $iterate: true,
-    title: alt('content.heading', rev(transform(value('Default heading')))),
+    title: {
+      $alt: [
+        'content.heading',
+        { $value: 'Default heading', $direction: 'rev' },
+      ],
+    },
   }
   const data = [{}, { title: 'From data' }]
   const expected = [
@@ -69,44 +74,29 @@ test('should use default value in reverse', async (t) => {
     { content: { heading: 'From data' } },
   ]
 
-  const ret = await mapTransform(def)(data, { rev: true })
+  const ret = mapTransformSync(def)(data, { rev: true })
 
-  t.deepEqual(ret, expected)
+  assert.deepEqual(ret, expected)
 })
 
-test('should run function as default value', async (t) => {
+test('should use alternative path', () => {
   const def = {
     $iterate: true,
-    title: [
-      alt('content.heading', transform(value(() => 'Default from function'))),
-    ],
-  }
-  const data = [{ content: {} }, { content: { heading: 'From data' } }]
-  const expected = [{ title: 'Default from function' }, { title: 'From data' }]
-
-  const ret = await mapTransform(def)(data)
-
-  t.deepEqual(ret, expected)
-})
-
-test('should use alternative path', async (t) => {
-  const def = {
-    $iterate: true,
-    title: [alt('heading', 'headline')],
+    title: { $alt: ['heading', 'headline'] },
   }
   const data = [{ heading: 'Entry 1' }, { headline: 'Entry 2' }]
   const expected = [{ title: 'Entry 1' }, { title: 'Entry 2' }]
 
-  const ret = await mapTransform(def)(data)
+  const ret = mapTransformSync(def)(data)
 
-  t.deepEqual(ret, expected)
+  assert.deepEqual(ret, expected)
 })
 
-test('should use alternative path with dot notation', async (t) => {
+test('should use alternative path with dot notation', () => {
   const def = {
     $iterate: true,
     attributes: {
-      title: [alt('content.heading', 'content.headline')],
+      title: { $alt: ['content.heading', 'content.headline'] },
     },
   }
   const data = [
@@ -118,16 +108,16 @@ test('should use alternative path with dot notation', async (t) => {
     { attributes: { title: 'Entry 2' } },
   ]
 
-  const ret = await mapTransform(def)(data)
+  const ret = mapTransformSync(def)(data)
 
-  t.deepEqual(ret, expected)
+  assert.deepEqual(ret, expected)
 })
 
-test('should not set on alternative path in reverse', async (t) => {
+test('should not set on alternative path in reverse', () => {
   const def = {
     $iterate: true,
     attributes: {
-      title: [alt('content.heading', 'content.headline')],
+      title: { $alt: ['content.heading', 'content.headline'] },
     },
   }
   const data = [
@@ -139,12 +129,89 @@ test('should not set on alternative path in reverse', async (t) => {
     { content: { heading: 'Entry 2' } },
   ]
 
-  const ret = await mapTransform(def)(data, { rev: true })
+  const ret = mapTransformSync(def)(data, { rev: true })
 
-  t.deepEqual(ret, expected)
+  assert.deepEqual(ret, expected)
 })
 
-test('should set missing values to undefined when no default', async (t) => {
+test('should not set with alternative paths as default in reverse', () => {
+  const def = {
+    name: { $alt: ['a', 'b'] },
+  }
+  const data = { name: undefined }
+  const expected = { a: undefined }
+
+  const ret = mapTransformSync(def)(data, { rev: true })
+
+  assert.deepEqual(ret, expected)
+})
+
+test('should use default value that is a non-value in reverse', () => {
+  const optionsWithNullAsNoValue = { nonvalues: [undefined, null] }
+  const def = {
+    title: { $alt: ['content.heading', { $value: null }] },
+  }
+  const data = {}
+  const expected = { content: { heading: null } }
+
+  const ret = mapTransformSync(def, optionsWithNullAsNoValue)(data, {
+    rev: true,
+  })
+
+  assert.deepEqual(ret, expected)
+})
+
+test('should keep non-value when there is no default in reverse', () => {
+  const optionsWithNullAsNoValue = { nonvalues: [undefined, null] }
+  const def = {
+    title: { $alt: ['content.heading', 'content.title'] },
+  }
+  const data = { title: null }
+  const expected = { content: { heading: null } }
+
+  const ret = mapTransformSync(def, optionsWithNullAsNoValue)(data, {
+    rev: true,
+  })
+
+  assert.deepEqual(ret, expected)
+})
+
+test('should only use $value pipelines as default in reverse', () => {
+  const def = {
+    title: {
+      $alt: [
+        'content.heading',
+        { $alt: ['content.title', 'content.headline'] },
+        { $concat: ['content.title', 'content.headline'] },
+      ],
+    },
+  }
+  const data = {}
+  const expected = { content: { heading: undefined } }
+
+  const ret = mapTransformSync(def)(data, { rev: true })
+
+  assert.deepEqual(ret, expected)
+})
+
+test("should use `$transform: 'value'` as default in reverse", () => {
+  const def = {
+    title: {
+      $alt: [
+        'content.heading',
+        { $transform: 'value', value: 'Default heading' },
+      ],
+    },
+  }
+  const data = {}
+  const expected = { content: { heading: 'Default heading' } }
+
+  const ret = mapTransformSync(def)(data, { rev: true })
+
+  assert.deepEqual(ret, expected)
+})
+
+test('should set missing values to undefined when no default', () => {
   const def = {
     $iterate: true,
     title: 'content.heading',
@@ -152,40 +219,40 @@ test('should set missing values to undefined when no default', async (t) => {
   const data = [{ content: {} }, { content: { heading: 'From data' } }]
   const expected = [{ title: undefined }, { title: 'From data' }]
 
-  const ret = await mapTransform(def)(data)
+  const ret = mapTransformSync(def)(data)
 
-  t.deepEqual(ret, expected)
+  assert.deepEqual(ret, expected)
 })
 
-test('should use directional default value - forward', async (t) => {
+test('should use directional default value - forward', () => {
   const def = {
     $iterate: true,
-    title: [
-      alt(
+    title: {
+      $alt: [
         'content.heading',
-        fwd(transform(value('Default heading'))),
-        rev(transform(value('Wrong way'))),
-      ),
-    ],
+        { $value: 'Default heading', $direction: 'fwd' },
+        { $value: 'Wrong way', $direction: 'rev' },
+      ],
+    },
   }
   const data = [{}, { content: { heading: 'From data' } }]
   const expected = [{ title: 'Default heading' }, { title: 'From data' }]
 
-  const ret = await mapTransform(def)(data)
+  const ret = mapTransformSync(def)(data)
 
-  t.deepEqual(ret, expected)
+  assert.deepEqual(ret, expected)
 })
 
-test('should use directional default value - reverse', async (t) => {
+test('should use directional default value - reverse', () => {
   const def = {
     $iterate: true,
-    title: [
-      alt(
+    title: {
+      $alt: [
         'content.heading',
-        fwd(transform(value('Wrong way'))),
-        rev(transform(value('Default heading'))),
-      ),
-    ],
+        { $value: 'Wrong way', $direction: 'fwd' },
+        { $value: 'Default heading', $direction: 'rev' },
+      ],
+    },
   }
   const data = [{}, { title: 'From data' }]
   const expected = [
@@ -193,26 +260,26 @@ test('should use directional default value - reverse', async (t) => {
     { content: { heading: 'From data' } },
   ]
 
-  const ret = await mapTransform(def)(data, { rev: true })
+  const ret = mapTransformSync(def)(data, { rev: true })
 
-  t.deepEqual(ret, expected)
+  assert.deepEqual(ret, expected)
 })
 
-test('should not use default values', async (t) => {
+test('should not use default values', () => {
   const def = {
     $iterate: true,
     $noDefaults: true,
-    title: [alt('content.heading', transform(value('Default heading')))],
+    title: { $alt: ['content.heading', { $value: 'Default heading' }] },
   }
   const data = [{ content: {} }, { content: { heading: 'From data' } }]
   const expected = [undefined, { title: 'From data' }]
 
-  const ret = await mapTransform(def)(data)
+  const ret = mapTransformSync(def)(data)
 
-  t.deepEqual(ret, expected)
+  assert.deepEqual(ret, expected)
 })
 
-test('should not set missing data when $noDefaults is true', async (t) => {
+test('should not set missing data when $noDefaults is true', () => {
   const def = [
     'data',
     {
@@ -223,16 +290,28 @@ test('should not set missing data when $noDefaults is true', async (t) => {
     },
   ]
   const data = { data: { id: 'item', type: 'other' } }
-  const expected = {
-    id: 'item',
-  }
+  const expected = { id: 'item' }
 
-  const ret = await mapTransform(def)(data)
+  const ret = mapTransformSync(def)(data)
 
-  t.deepEqual(ret, expected)
+  assert.deepEqual(ret, expected)
 })
 
-test('should not set prop to undefined in array when $noDefaults is true', async (t) => {
+test('should not mess up target when $noDefaults is true', () => {
+  const def = {
+    $modify: true,
+    $noDefaults: true,
+    users: 'users',
+  }
+  const data = { name: 'Should remain' }
+  const expected = { name: 'Should remain' }
+
+  const ret = mapTransformSync(def)(data)
+
+  assert.deepEqual(ret, expected)
+})
+
+test('should not set undefined on prop in array when $noDefaults is true', () => {
   const def = {
     $iterate: true,
     $noDefaults: true,
@@ -241,12 +320,12 @@ test('should not set prop to undefined in array when $noDefaults is true', async
   const data = [{ content: {} }, { content: { heading: 'From data' } }]
   const expected = [undefined, { title: 'From data' }]
 
-  const ret = await mapTransform(def)(data)
+  const ret = mapTransformSync(def)(data)
 
-  t.deepEqual(ret, expected)
+  assert.deepEqual(ret, expected)
 })
 
-test('should not force nonvalue to empty array when $noDefaults is true', async (t) => {
+test('should not force nonvalue to empty array when $noDefaults is true', () => {
   const def = {
     $iterate: true,
     $noDefaults: true,
@@ -257,12 +336,12 @@ test('should not force nonvalue to empty array when $noDefaults is true', async 
   const data = { id: 'ent1', content: null }
   const expected = { id: 'ent1' }
 
-  const ret = await mapTransform(def, options)(data)
+  const ret = mapTransformSync(def, options)(data)
 
-  t.deepEqual(ret, expected)
+  assert.deepEqual(ret, expected)
 })
 
-test('should not force nonvalue to empty array when $noDefaults is true - flipped', async (t) => {
+test('should not force nonvalue to empty array when $noDefaults is true - flipped', () => {
   const def = {
     $iterate: true,
     $flip: true,
@@ -274,26 +353,26 @@ test('should not force nonvalue to empty array when $noDefaults is true - flippe
   const data = { id: 'ent1', content: null }
   const expected = { id: 'ent1' }
 
-  const ret = await mapTransform(def, options)(data)
+  const ret = mapTransformSync(def, options)(data)
 
-  t.deepEqual(ret, expected)
+  assert.deepEqual(ret, expected)
 })
 
-test('should not use default values on rev', async (t) => {
+test('should not use default values on rev', () => {
   const def = {
     $iterate: true,
     $noDefaults: true,
-    title: [alt('content.heading', transform(value('Default heading')))],
+    title: { $alt: ['content.heading', { $value: 'Default heading' }] },
   }
   const data = [{}, { title: 'From data' }]
   const expected = [undefined, { content: { heading: 'From data' } }]
 
-  const ret = await mapTransform(def)(data, { rev: true })
+  const ret = mapTransformSync(def)(data, { rev: true })
 
-  t.deepEqual(ret, expected)
+  assert.deepEqual(ret, expected)
 })
 
-test('should not force nonvalue to empty array when $noDefaults is true in reverse', async (t) => {
+test('should not force nonvalue to empty array when $noDefaults is true in reverse', () => {
   const def = {
     $iterate: true,
     $noDefaults: true,
@@ -304,12 +383,12 @@ test('should not force nonvalue to empty array when $noDefaults is true in rever
   const data = { id: 'ent1', items: null }
   const expected = { id: 'ent1' }
 
-  const ret = await mapTransform(def, options)(data, { rev: true })
+  const ret = mapTransformSync(def, options)(data, { rev: true })
 
-  t.deepEqual(ret, expected)
+  assert.deepEqual(ret, expected)
 })
 
-test('should not force nonvalue to empty array when $noDefaults is true and applied from a pipeline', async (t) => {
+test('should not force non-value to empty array when $noDefaults is true and applied from a pipeline', () => {
   const def = { $apply: 'entry', $noDefaults: true }
   const pipelines = {
     entry: { $iterate: true, id: 'id', items: 'content[]' },
@@ -318,25 +397,26 @@ test('should not force nonvalue to empty array when $noDefaults is true and appl
   const data = { id: 'ent1', content: null }
   const expected = { id: 'ent1' }
 
-  const ret = await mapTransform(def, options)(data)
+  const ret = mapTransformSync(def, options)(data)
 
-  t.deepEqual(ret, expected)
+  assert.deepEqual(ret, expected)
 })
-test('should not use default values when noDefault is provided on initial state', async (t) => {
+
+test('should not use default values when noDefault is provided on initial state', () => {
   const noDefaults = true
   const def = {
     $iterate: true,
-    title: [alt('content.heading', transform(value('Default heading')))],
+    title: { $alt: ['content.heading', { $value: 'Default heading' }] },
   }
   const data = [{ content: {} }, { content: { heading: 'From data' } }]
   const expected = [undefined, { title: 'From data' }]
 
-  const ret = await mapTransform(def)(data, { noDefaults })
+  const ret = mapTransformSync(def)(data, { noDefaults })
 
-  t.deepEqual(ret, expected)
+  assert.deepEqual(ret, expected)
 })
 
-test('should return undefined for undefined', async (t) => {
+test('should return undefined for undefined', () => {
   const def = {
     $noDefaults: true,
     title: 'content.heading',
@@ -344,43 +424,31 @@ test('should return undefined for undefined', async (t) => {
   const data = undefined
   const expected = undefined
 
-  const ret = await mapTransform(def)(data)
+  const ret = mapTransformSync(def)(data)
 
-  t.deepEqual(ret, expected)
+  assert.deepEqual(ret, expected)
 })
 
-test('should apply default value from an operation object', async (t) => {
-  const def = [
-    '[]',
-    {
-      $iterate: true,
-      title: [{ $alt: ['content.heading', { $value: 'Default heading' }] }],
-    },
-  ]
-  const data = [{ content: {} }, { content: { heading: 'From data' } }]
-  const expected = [{ title: 'Default heading' }, { title: 'From data' }]
-
-  const ret = await mapTransform(def)(data)
-
-  t.deepEqual(ret, expected)
-})
-
-test('should stay on the right context level when using $alt after a path that doesn not exist', async (t) => {
+test('should stay on the right context level when using $alt after a path that doesn not exist', () => {
   const def = ['content', { $alt: ['$value', '.'] }]
   const data = { other: 'Do not include' }
   const expected = undefined
 
-  const ret = await mapTransform(def)(data)
+  const ret = mapTransformSync(def)(data)
 
-  t.deepEqual(ret, expected)
+  assert.deepEqual(ret, expected)
 })
 
-test('should apply default value from an operation object in reverse', async (t) => {
+test('should apply default value from an operation object in reverse', () => {
   const def = [
     '[]',
     {
       $iterate: true,
-      title: [{ $alt: ['content.heading', { $value: 'Default heading' }] }],
+      title: [
+        {
+          $alt: ['content.heading', { $value: 'Default heading' }],
+        },
+      ],
     },
   ]
   const data = [{}, { title: 'From data' }]
@@ -389,12 +457,12 @@ test('should apply default value from an operation object in reverse', async (t)
     { content: { heading: 'From data' } },
   ]
 
-  const ret = await mapTransform(def)(data, { rev: true })
+  const ret = mapTransformSync(def)(data, { rev: true })
 
-  t.deepEqual(ret, expected)
+  assert.deepEqual(ret, expected)
 })
 
-test('should apply default value from an operation object in flipped reverse', async (t) => {
+test('should apply default value from an operation object in flipped reverse', () => {
   const def = [
     '[]',
     {
@@ -406,12 +474,12 @@ test('should apply default value from an operation object in flipped reverse', a
   const data = [{ content: {} }, { content: { heading: 'From data' } }]
   const expected = [{ title: 'Default heading' }, { title: 'From data' }]
 
-  const ret = await mapTransform(def)(data, { rev: true })
+  const ret = mapTransformSync(def)(data, { rev: true })
 
-  t.deepEqual(ret, expected)
+  assert.deepEqual(ret, expected)
 })
 
-test('should apply default value to null from an operation object', async (t) => {
+test('should apply default value to null from an operation object', () => {
   const def = [
     '[]',
     {
@@ -428,12 +496,12 @@ test('should apply default value to null from an operation object', async (t) =>
   ]
   const expected = [{ title: 'Default heading' }, { title: 'From data' }]
 
-  const ret = await mapTransform(def)(data)
+  const ret = mapTransformSync(def)(data)
 
-  t.deepEqual(ret, expected)
+  assert.deepEqual(ret, expected)
 })
 
-test('should apply default value through iteration of operation object', async (t) => {
+test('should apply default value through iteration of operation object', () => {
   const def = {
     $alt: ['heading', { $value: 'Default heading' }],
     $iterate: true,
@@ -441,33 +509,12 @@ test('should apply default value through iteration of operation object', async (
   const data = [{}, { heading: 'From data' }]
   const expected = ['Default heading', 'From data']
 
-  const ret = await mapTransform(def)(data)
+  const ret = mapTransformSync(def)(data)
 
-  t.deepEqual(ret, expected)
+  assert.deepEqual(ret, expected)
 })
 
-test('should apply default value from an operation object going forward only', async (t) => {
-  const def = {
-    title: {
-      $alt: [
-        'content.heading',
-        { $value: 'Default heading', $direction: 'fwd' },
-      ],
-    },
-  }
-  const dataFwd = { content: {} }
-  const expectedFwd = { title: 'Default heading' }
-  const dataRev = { content: {} }
-  const expectedRev = { content: { heading: undefined } }
-
-  const retFwd = await mapTransform(def)(dataFwd)
-  const retRev = await mapTransform(def)(dataRev, { rev: true })
-
-  t.deepEqual(retFwd, expectedFwd)
-  t.deepEqual(retRev, expectedRev)
-})
-
-test('should preserve context during alt paths', async (t) => {
+test('should preserve context during alt paths', () => {
   const def = [
     'items[]',
     {
@@ -484,12 +531,12 @@ test('should preserve context during alt paths', async (t) => {
   }
   const expected = [{ title: '12345' }, { title: '12345' }]
 
-  const ret = await mapTransform(def)(data)
+  const ret = mapTransformSync(def)(data)
 
-  t.deepEqual(ret, expected)
+  assert.deepEqual(ret, expected)
 })
 
-test('should preserve context during alt paths when not in a root pipeline', async (t) => {
+test('should preserve context during alt paths when not in a root pipeline', () => {
   const def = {
     'ids[]': ['response', { $alt: ['items', 'entries'] }, '^^.id'], // This path doesn't make sense, but does the job of testing the context
   }
@@ -506,52 +553,61 @@ test('should preserve context during alt paths when not in a root pipeline', asy
     ids: ['12345'],
   }
 
-  const ret = await mapTransform(def)(data)
+  const ret = mapTransformSync(def)(data)
 
-  t.deepEqual(ret, expected)
+  assert.deepEqual(ret, expected)
 })
 
-test('should provide correct context for parent during alt paths', async (t) => {
+test('should provide the context from before alt to the step after it', () => {
   const def = [
     'items[]',
     {
       $iterate: true,
       article: [
         { $alt: ['content', 'original'] },
-        { id: '^.id', title: 'title', note: 'text' },
+        { section: '^.^.meta.section', title: 'title', note: 'text' },
       ],
     },
   ]
   const data = {
+    meta: { section: 'news' },
     items: [
       { id: '12345', content: { title: 'Entry 12345', text: 'Awesome text' } },
       { id: '12346', original: { title: 'Entry 12346', text: 'Marvelous' } },
     ],
   }
   const expected = [
-    { article: { id: '12345', title: 'Entry 12345', note: 'Awesome text' } },
-    { article: { id: '12346', title: 'Entry 12346', note: 'Marvelous' } },
+    {
+      article: { section: 'news', title: 'Entry 12345', note: 'Awesome text' },
+    },
+    {
+      article: { section: 'news', title: 'Entry 12346', note: 'Marvelous' },
+    },
   ]
 
-  const ret = await mapTransform(def)(data)
+  const ret = mapTransformSync(def)(data)
 
-  t.deepEqual(ret, expected)
+  assert.deepEqual(ret, expected)
 })
 
-test('should provide correct context for parent during alt paths with different number of levels', async (t) => {
+test('should provide the context from before alt when alt pipelines have different number of levels', () => {
   const def = [
     'items[]',
     {
       $iterate: true,
       article: [
         { $alt: ['content', 'original.content'] },
-        { id: '^.id', title: 'title', note: 'text' },
+        { section: '^.^.meta.section', title: 'title', note: 'text' },
       ],
     },
   ]
   const data = {
+    meta: { section: 'news' },
     items: [
-      { id: '12345', content: { title: 'Entry 12345', text: 'Awesome text' } },
+      {
+        id: '12345',
+        content: { title: 'Entry 12345', text: 'Awesome text' },
+      },
       {
         original: {
           id: '12346',
@@ -561,37 +617,42 @@ test('should provide correct context for parent during alt paths with different 
     ],
   }
   const expected = [
-    { article: { id: '12345', title: 'Entry 12345', note: 'Awesome text' } },
-    { article: { id: '12346', title: 'Entry 12346', note: 'Marvelous' } },
+    {
+      article: { section: 'news', title: 'Entry 12345', note: 'Awesome text' },
+    },
+    {
+      article: { section: 'news', title: 'Entry 12346', note: 'Marvelous' },
+    },
   ]
 
-  const ret = await mapTransform(def)(data)
+  const ret = mapTransformSync(def)(data)
 
-  t.deepEqual(ret, expected)
+  assert.deepEqual(ret, expected)
 })
 
-test('should provide correct context for parent when all alt pipelines return undefined', async (t) => {
+test('should provide the context from before alt when all alt pipelines return undefined', () => {
   const def = [
     'items[]',
     {
       $iterate: true,
       title: [
         { $alt: ['original.heading', 'content.title', 'content.headline'] },
-        '^.id', // The reason for this odd looking use of parent, is that the $alt operation will push the context to the pipeline when getting `undefined`, so we need to go up again one level to get the id
+        '^.^.meta.section',
       ],
     },
   ]
   const data = {
+    meta: { section: 'news' },
     items: [{ id: '12345' }, { id: '12346' }],
   }
-  const expected = [{ title: '12345' }, { title: '12346' }]
+  const expected = [{ title: 'news' }, { title: 'news' }]
 
-  const ret = await mapTransform(def)(data)
+  const ret = mapTransformSync(def)(data)
 
-  t.deepEqual(ret, expected)
+  assert.deepEqual(ret, expected)
 })
 
-test('should provide correct context for parent during alt paths that moves us further down', async (t) => {
+test('should provide the context from before alt when moving further down after alt', () => {
   const def = [
     'items[]',
     {
@@ -611,12 +672,14 @@ test('should provide correct context for parent during alt paths that moves us f
   }
   const expected = [{ title: '12345' }, { title: '12346' }]
 
-  const ret = await mapTransform(def)(data)
+  const ret = mapTransformSync(def)(data)
 
-  t.deepEqual(ret, expected)
+  assert.deepEqual(ret, expected)
 })
 
-test('should provide correct context for parent during alt with only one pipeline', async (t) => {
+// Note: This is a breaking change from the old way, as we do not support the
+// special case for alt with only one pipeline.
+test('should provide correct context for parent when alt yields no value', () => {
   const def = [
     'items[]',
     {
@@ -632,12 +695,29 @@ test('should provide correct context for parent during alt with only one pipelin
   }
   const expected = [{ title: '12345' }, { title: '12346' }]
 
-  const ret = await mapTransform(def)(data)
+  const ret = mapTransformSync(def)(data)
 
-  t.deepEqual(ret, expected)
+  assert.deepEqual(ret, expected)
 })
 
-test('should apply default value from an operation object going in reverse only', async (t) => {
+test('should provide the same context after alt with and without nonvalues', () => {
+  const defWithout = ['items[0]', { $alt: ['missing.x', 'id'] }, '^']
+  const defWith = [
+    'items[0]',
+    { $alt: ['missing.x', 'id'], $nonvalues: [undefined, null] },
+    '^',
+  ]
+  const data = { items: [{ id: '12345' }, { id: '12346' }] }
+  const expected = [{ id: '12345' }, { id: '12346' }]
+
+  const retWithout = mapTransformSync(defWithout)(data)
+  const retWith = mapTransformSync(defWith)(data)
+
+  assert.deepEqual(retWithout, expected)
+  assert.deepEqual(retWith, expected)
+})
+
+test('should apply default value from an operation object going in reverse only', () => {
   const def = {
     title: {
       $alt: [
@@ -651,21 +731,21 @@ test('should apply default value from an operation object going in reverse only'
   const dataRev = { content: {} }
   const expectedRev = { content: { heading: 'Default heading' } }
 
-  const retFwd = await mapTransform(def)(dataFwd)
-  const retRev = await mapTransform(def)(dataRev, { rev: true })
+  const retFwd = mapTransformSync(def)(dataFwd)
+  const retRev = mapTransformSync(def)(dataRev, { rev: true })
 
-  t.deepEqual(retFwd, expectedFwd)
-  t.deepEqual(retRev, expectedRev)
+  assert.deepEqual(retFwd, expectedFwd)
+  assert.deepEqual(retRev, expectedRev)
 })
 
-test('should apply default in iterated deep structure', async (t) => {
+test('should apply default in iterated deep structure', () => {
   const def = [
     'data',
     {
       $iterate: true,
       attributes: {
         title: 'heading',
-        num: alt('values.first', fwd('values.second')),
+        num: { $alt: ['values.first', 'values.second'] },
       },
     },
   ]
@@ -680,7 +760,41 @@ test('should apply default in iterated deep structure', async (t) => {
     { attributes: { title: 'Second', num: 2 } },
   ]
 
-  const ret = await mapTransform(def)(data)
+  const ret = mapTransformSync(def)(data)
 
-  t.deepEqual(ret, expected)
+  assert.deepEqual(ret, expected)
+})
+
+test('should treat **undefined** in $nonvalues as undefined', () => {
+  const def = {
+    title: [
+      {
+        $alt: ['content.heading', { $value: 'Default heading' }],
+        $nonvalues: ['**undefined**'],
+      },
+    ],
+  }
+  const data = { content: {} }
+  const expected = { title: 'Default heading' }
+
+  const ret = mapTransformSync(def)(data)
+
+  assert.deepEqual(ret, expected)
+})
+
+test('should treat **undefined** in $undefined as undefined', () => {
+  const def = {
+    title: [
+      {
+        $alt: ['content.heading', { $value: 'Default heading' }],
+        $undefined: ['**undefined**'],
+      },
+    ],
+  }
+  const data = { content: {} }
+  const expected = { title: 'Default heading' }
+
+  const ret = mapTransformSync(def)(data)
+
+  assert.deepEqual(ret, expected)
 })

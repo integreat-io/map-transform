@@ -1,71 +1,71 @@
-import test from 'ava'
-import type { TransformerProps, TransformDefinition } from '../types.js'
+import test from 'node:test'
+import assert from 'node:assert/strict'
 import { isObject } from '../utils/is.js'
+import type { TransformDefinition } from '../prep/index.js'
+import type { TransformerProps } from '../typesNext.js'
 
-import mapTransform, { transform, rev } from '../index.js'
+import { mapTransformSync, mapTransformAsync } from '../mapTransform.js'
 
 // Setup
 
-const createTitle = async (item: Record<string, unknown>) =>
+const createTitle = (item: Record<string, unknown>) =>
   `${item.title} - by ${item.author}`
-const removeAuthor = async (item: Record<string, unknown>) =>
-  typeof item.title === 'string' && item.title.endsWith(` - by ${item.author}`)
-    ? item.title.slice(
-        0,
-        item.title.length -
-          6 -
-          (typeof item.author === 'string' ? item.author.length : 0),
-      )
-    : item.title
 
 const appendToTitle =
   ({ text }: TransformerProps) =>
   () =>
-  async (item: unknown) =>
+  (item: unknown) =>
     isObject(item) ? { ...item, title: `${item.title}${text}` } : item
 
-const appendAuthorToTitle = () => async (item: unknown) =>
-  isObject(item) ? { ...item, title: await createTitle(item) } : item
+const appendAuthorToTitle = () => () => (item: unknown) =>
+  isObject(item) ? { ...item, title: createTitle(item) } : item
 
-const removeAuthorFromTitle = () => async (item: unknown) =>
-  isObject(item) ? { ...item, title: await removeAuthor(item) } : item
+const appendAuthorToTitleAsync = () => () => async (item: unknown) =>
+  isObject(item) ? { ...item, title: createTitle(item) } : item
 
-const setActive = () => async (item: unknown) =>
+const setActive = () => () => (item: unknown) =>
   isObject(item) ? { ...item, active: true } : item
 
-const prepareAuthorName = async ({ author }: Record<string, unknown>) =>
+const prepareAuthorName = ({ author }: Record<string, unknown>) =>
   typeof author === 'string'
     ? `${author[0].toUpperCase()}${author.slice(1)}.`
     : ''
 
-const setAuthorName = () => async (item: unknown) =>
-  isObject(item) ? { ...item, authorName: await prepareAuthorName(item) } : item
+const setAuthorName = () => () => (item: unknown) =>
+  isObject(item) ? { ...item, authorName: prepareAuthorName(item) } : item
 
-const appendEllipsis = () => async (str: unknown) =>
+const appendEllipsis = () => () => (str: unknown) =>
   typeof str === 'string' ? str + ' ...' : str
 
-const getLength = () => () => async (str: unknown) =>
+const getLength = () => () => (str: unknown) =>
   typeof str === 'string' ? str.length : -1
 
-const generateTag = () => () => async (value: unknown) =>
+const generateTag = () => () => (value: unknown) =>
   isObject(value) ? `${value.tag}-${value.sequence}` : undefined
 
 const transformers = {
+  appendAuthorToTitle,
+  appendAuthorToTitleAsync,
+  appendEllipsis,
   appendToTitle,
   generateTag,
   getLength,
+  setActive,
+  setAuthorName,
   [Symbol.for('getLength')]: getLength,
 }
 
+const options = { transformers }
+
 // Tests
 
-test('should map simple object with one transform function', async (t) => {
+test('should map simple object with one transform function', () => {
   const def = [
     {
       title: 'content.heading',
       author: 'meta.writer.username',
     },
-    transform(appendAuthorToTitle),
+    { $transform: 'appendAuthorToTitle' },
   ]
   const data = {
     content: { heading: 'The heading' },
@@ -76,43 +76,19 @@ test('should map simple object with one transform function', async (t) => {
     author: 'johnf',
   }
 
-  const ret = await mapTransform(def)(data)
+  const ret = mapTransformSync(def, options)(data)
 
-  t.deepEqual(ret, expected)
+  assert.deepEqual(ret, expected)
 })
 
-test('should map simple object with old synchronous transform function', async (t) => {
-  const exclamateTitle = () => (item: unknown) =>
-    isObject(item) ? { ...item, title: `${item.title}!` } : item
+test('should map simple object with several transforms', () => {
   const def = [
     {
       title: 'content.heading',
       author: 'meta.writer.username',
     },
-    transform(exclamateTitle),
-  ]
-  const data = {
-    content: { heading: 'The heading' },
-    meta: { writer: { username: 'johnf' } },
-  }
-  const expected = {
-    title: 'The heading!',
-    author: 'johnf',
-  }
-
-  const ret = await mapTransform(def)(data)
-
-  t.deepEqual(ret, expected)
-})
-
-test('should map simple object with several transforms', async (t) => {
-  const def = [
-    {
-      title: 'content.heading',
-      author: 'meta.writer.username',
-    },
-    transform(appendAuthorToTitle),
-    transform(setActive),
+    { $transform: 'appendAuthorToTitle' },
+    { $transform: 'setActive' },
   ]
   const data = {
     content: { heading: 'The heading' },
@@ -124,19 +100,43 @@ test('should map simple object with several transforms', async (t) => {
     active: true,
   }
 
-  const ret = await mapTransform(def)(data)
+  const ret = mapTransformSync(def, options)(data)
 
-  t.deepEqual(ret, expected)
+  assert.deepEqual(ret, expected)
 })
 
-test('should reverse map simple object with rev transform', async (t) => {
+test('should map with async transforms', async () => {
+  const def = [
+    {
+      title: 'content.heading',
+      author: 'meta.writer.username',
+    },
+    { $transform: 'appendAuthorToTitleAsync' },
+    { $transform: 'setActive' },
+  ]
+  const data = {
+    content: { heading: 'The heading' },
+    meta: { writer: { username: 'johnf' } },
+  }
+  const expected = {
+    title: 'The heading - by johnf',
+    author: 'johnf',
+    active: true,
+  }
+
+  const ret = await mapTransformAsync(def, options)(data)
+
+  assert.deepEqual(ret, expected)
+})
+
+test('should reverse map simple object with rev transform', () => {
   const def = [
     {
       title: 'content.heading',
       author: 'meta.writer.username',
       authorName: 'meta.writer.name',
     },
-    rev(transform(setAuthorName)),
+    { $transform: 'setAuthorName', $direction: 'rev' },
   ]
   const data = {
     title: 'The heading',
@@ -147,34 +147,12 @@ test('should reverse map simple object with rev transform', async (t) => {
     meta: { writer: { username: 'johnf', name: 'Johnf.' } },
   }
 
-  const ret = await mapTransform(def)(data, { rev: true })
+  const ret = mapTransformSync(def, options)(data, { rev: true })
 
-  t.deepEqual(ret, expected)
+  assert.deepEqual(ret, expected)
 })
 
-test('should reverse map simple object with dedicated rev transform', async (t) => {
-  const def = [
-    {
-      title: 'content.heading',
-      author: 'meta.writer.username',
-    },
-    transform(appendAuthorToTitle, removeAuthorFromTitle),
-  ]
-  const data = {
-    title: 'The heading - by johnf',
-    author: 'johnf',
-  }
-  const expected = {
-    content: { heading: 'The heading' },
-    meta: { writer: { username: 'johnf' } },
-  }
-
-  const ret = await mapTransform(def)(data, { rev: true })
-
-  t.deepEqual(ret, expected)
-})
-
-test('should transform before data is set on outer path', async (t) => {
+test('should transform before data is set on outer path', () => {
   const def = {
     attributes: [
       'result.data',
@@ -182,7 +160,7 @@ test('should transform before data is set on outer path', async (t) => {
         title: 'content.heading',
         author: 'meta.writer.username',
       },
-      transform(appendAuthorToTitle),
+      { $transform: 'appendAuthorToTitle' },
     ],
   }
   const data = {
@@ -200,14 +178,14 @@ test('should transform before data is set on outer path', async (t) => {
     },
   }
 
-  const ret = await mapTransform(def)(data)
+  const ret = mapTransformSync(def, options)(data)
 
-  t.deepEqual(ret, expected)
+  assert.deepEqual(ret, expected)
 })
 
-test('should transform before mapping', async (t) => {
+test('should transform before mapping', () => {
   const def = [
-    transform(setActive),
+    { $transform: 'setActive' },
     {
       title: 'content.heading',
       enabled: 'active',
@@ -221,18 +199,18 @@ test('should transform before mapping', async (t) => {
     enabled: true,
   }
 
-  const ret = await mapTransform(def)(data)
+  const ret = mapTransformSync(def, options)(data)
 
-  t.deepEqual(ret, expected)
+  assert.deepEqual(ret, expected)
 })
 
-test('should apply transforms from left to right', async (t) => {
+test('should apply transforms from left to right', () => {
   const def = [
     {
       titleLength: [
         'content.heading',
-        transform(appendEllipsis),
-        transform(getLength()),
+        { $transform: 'appendEllipsis' },
+        { $transform: 'getLength' },
       ],
     },
   ]
@@ -243,30 +221,12 @@ test('should apply transforms from left to right', async (t) => {
     titleLength: 15,
   }
 
-  const ret = await mapTransform(def)(data)
+  const ret = mapTransformSync(def, options)(data)
 
-  t.deepEqual(ret, expected)
+  assert.deepEqual(ret, expected)
 })
 
-test('should apply transform from an operation object', async (t) => {
-  const def = [
-    {
-      titleLength: ['content.heading', { $transform: 'getLength' }],
-    },
-  ]
-  const data = {
-    content: { heading: 'The heading' },
-  }
-  const expected = {
-    titleLength: 11,
-  }
-
-  const ret = await mapTransform(def, { transformers })(data)
-
-  t.deepEqual(ret, expected)
-})
-
-test('should interate transform from an operation object', async (t) => {
+test('should interate transform from an operation object', () => {
   const def = [
     {
       titleLengths: [
@@ -282,12 +242,12 @@ test('should interate transform from an operation object', async (t) => {
     titleLengths: [11, 16],
   }
 
-  const ret = await mapTransform(def, { transformers })(data)
+  const ret = mapTransformSync(def, options)(data)
 
-  t.deepEqual(ret, expected)
+  assert.deepEqual(ret, expected)
 })
 
-test('should apply transform from an operation object with arguments', async (t) => {
+test('should apply transform from an operation object with arguments', () => {
   const def = [
     {
       title: 'content.heading',
@@ -301,63 +261,36 @@ test('should apply transform from an operation object with arguments', async (t)
     title: 'The heading - archived',
   }
 
-  const ret = await mapTransform(def, { transformers })(data)
+  const ret = mapTransformSync(def, options)(data)
 
-  t.deepEqual(ret, expected)
+  assert.deepEqual(ret, expected)
 })
 
-test('should use built in get function', async (t) => {
-  const def = {
-    title: ['content', { $transform: 'get', path: 'heading' }],
-  }
-  const data = { content: { heading: 'The heading', meta: { user: 'johnf' } } }
-  const expected = { title: 'The heading' }
-
-  const ret = await mapTransform(def, { transformers })(data)
-
-  t.deepEqual(ret, expected)
-})
-
-test('should use built in fixed function', async (t) => {
+test('should use built in fixed function', () => {
   const def = {
     title: ['content', { $transform: 'fixed', value: "I'm always here" }],
   }
   const data = { content: { heading: 'The heading' } }
   const expected = { title: "I'm always here" }
 
-  const ret = await mapTransform(def, { transformers })(data)
+  const ret = mapTransformSync(def, options)(data)
 
-  t.deepEqual(ret, expected)
+  assert.deepEqual(ret, expected)
 })
 
-test('should use built in fixed function with value function', async (t) => {
-  const def = {
-    title: [
-      'content',
-      { $transform: 'fixed', value: () => "I'm from the function!" },
-    ],
-  }
-  const data = { content: { heading: 'The heading' } }
-  const expected = { title: "I'm from the function!" }
-
-  const ret = await mapTransform(def, { transformers })(data)
-
-  t.deepEqual(ret, expected)
-})
-
-test('should use built in fixed function in reverse', async (t) => {
+test('should use built in fixed function in reverse', () => {
   const def = {
     title: ['content', { $transform: 'fixed', value: "I'm always here" }],
   }
   const data = { title: 'The heading' }
   const expected = { content: "I'm always here" }
 
-  const ret = await mapTransform(def, { transformers })(data, { rev: true })
+  const ret = mapTransformSync(def, options)(data, { rev: true })
 
-  t.deepEqual(ret, expected)
+  assert.deepEqual(ret, expected)
 })
 
-test('should use built in map function', async (t) => {
+test('should use built in map function', () => {
   const def = {
     result: [
       'status',
@@ -374,12 +307,12 @@ test('should use built in map function', async (t) => {
   const data = { status: 404 }
   const expected = { result: 'notfound' }
 
-  const ret = await mapTransform(def, { transformers })(data)
+  const ret = mapTransformSync(def, options)(data)
 
-  t.deepEqual(ret, expected)
+  assert.deepEqual(ret, expected)
 })
 
-test('should use built in map function with named dictionary', async (t) => {
+test('should use built in map function with named dictionary', () => {
   const def = {
     result: [
       'status',
@@ -399,12 +332,12 @@ test('should use built in map function with named dictionary', async (t) => {
   const data = { status: 404 }
   const expected = { result: 'notfound' }
 
-  const ret = await mapTransform(def, { transformers, dictionaries })(data)
+  const ret = mapTransformSync(def, { ...options, dictionaries })(data)
 
-  t.deepEqual(ret, expected)
+  assert.deepEqual(ret, expected)
 })
 
-test('should use built in explode function', async (t) => {
+test('should use built in explode function', () => {
   const def = {
     rate: [
       'currencies',
@@ -418,25 +351,25 @@ test('should use built in explode function', async (t) => {
   }
   const expected = { rate: 0.1 }
 
-  const ret = await mapTransform(def)(data)
+  const ret = mapTransformSync(def, options)(data)
 
-  t.deepEqual(ret, expected)
+  assert.deepEqual(ret, expected)
 })
 
-test('should use built in implode function', async (t) => {
-  const def = { properties: { $transform: 'implode' } }
+test('should use built in implode function', () => {
+  const def = { $iterate: false, properties: { $transform: 'implode' } }
   const data = [
     { key: 'value', value: 32 },
     { key: 'unit', value: 'KG' },
   ]
   const expected = { properties: { value: 32, unit: 'KG' } }
 
-  const ret = await mapTransform(def)(data)
+  const ret = mapTransformSync(def, options)(data)
 
-  t.deepEqual(ret, expected)
+  assert.deepEqual(ret, expected)
 })
 
-test('should only use transform going forward', async (t) => {
+test('should only use transform going forward', () => {
   const def = {
     title: [
       'content',
@@ -447,14 +380,14 @@ test('should only use transform going forward', async (t) => {
   const expectedFwd = { title: "I'm always here" }
   const expectedRev = { content: undefined }
 
-  const retFwd = await mapTransform(def, { transformers })(data)
-  const retRev = await mapTransform(def, { transformers })(data, { rev: true })
+  const retFwd = mapTransformSync(def, options)(data)
+  const retRev = mapTransformSync(def, options)(data, { rev: true })
 
-  t.deepEqual(retFwd, expectedFwd)
-  t.deepEqual(retRev, expectedRev)
+  assert.deepEqual(retFwd, expectedFwd)
+  assert.deepEqual(retRev, expectedRev)
 })
 
-test('should only use transform going in reverse', async (t) => {
+test('should only use transform going in reverse', () => {
   const def = {
     title: [
       'content',
@@ -465,14 +398,14 @@ test('should only use transform going in reverse', async (t) => {
   const expectedFwd = { title: undefined }
   const expectedRev = { content: "I'm always here" }
 
-  const retFwd = await mapTransform(def, { transformers })(data)
-  const retRev = await mapTransform(def, { transformers })(data, { rev: true })
+  const retFwd = mapTransformSync(def, options)(data)
+  const retRev = mapTransformSync(def, options)(data, { rev: true })
 
-  t.deepEqual(retFwd, expectedFwd)
-  t.deepEqual(retRev, expectedRev)
+  assert.deepEqual(retFwd, expectedFwd)
+  assert.deepEqual(retRev, expectedRev)
 })
 
-test('should only use transform going in reverse when flipped', async (t) => {
+test('should only use transform going in reverse when flipped', () => {
   const def = {
     $flip: true,
     content: [
@@ -484,14 +417,14 @@ test('should only use transform going in reverse when flipped', async (t) => {
   const expectedFwd = { title: undefined }
   const expectedRev = { content: "I'm always here" }
 
-  const retFwd = await mapTransform(def, { transformers })(data)
-  const retRev = await mapTransform(def, { transformers })(data, { rev: true })
+  const retFwd = mapTransformSync(def, options)(data)
+  const retRev = mapTransformSync(def, options)(data, { rev: true })
 
-  t.deepEqual(retFwd, expectedFwd)
-  t.deepEqual(retRev, expectedRev)
+  assert.deepEqual(retFwd, expectedFwd)
+  assert.deepEqual(retRev, expectedRev)
 })
 
-test('should provide index when iterating', async (t) => {
+test('should provide index when iterating', () => {
   const def = [
     'content',
     {
@@ -509,12 +442,12 @@ test('should provide index when iterating', async (t) => {
     { title: 'The other', sequence: 1 },
   ]
 
-  const ret = await mapTransform(def, { transformers })(data)
+  const ret = mapTransformSync(def, options)(data)
 
-  t.deepEqual(ret, expected)
+  assert.deepEqual(ret, expected)
 })
 
-test('should provide index deep down when iterating', async (t) => {
+test('should provide index deep down when iterating', () => {
   const def = [
     'content',
     {
@@ -543,15 +476,16 @@ test('should provide index deep down when iterating', async (t) => {
     { title: 'The other', meta: { sectionId: 'sports-1' } },
   ]
 
-  const ret = await mapTransform(def, { transformers })(data)
+  const ret = mapTransformSync(def, options)(data)
 
-  t.deepEqual(ret, expected)
+  assert.deepEqual(ret, expected)
 })
 
-test('should apply transform function to array with iteration', async (t) => {
+test('should apply transform function to array with iteration', () => {
   const def = [
     'content',
     {
+      $iterate: false,
       tags: { $transform: 'generateTag', $iterate: true },
     },
   ]
@@ -564,12 +498,12 @@ test('should apply transform function to array with iteration', async (t) => {
 
   const expected = { tags: ['news-1', 'sports-2'] }
 
-  const ret = await mapTransform(def, { transformers })(data)
+  const ret = mapTransformSync(def, options)(data)
 
-  t.deepEqual(ret, expected)
+  assert.deepEqual(ret, expected)
 })
 
-test('should provide index through apply when iterating', async (t) => {
+test('should provide index through apply when iterating', () => {
   const sectionIdDef = [
     {
       sequence: { $transform: 'index' },
@@ -599,15 +533,15 @@ test('should provide index through apply when iterating', async (t) => {
     { title: 'The other', meta: { sectionId: 'sports-1' } },
   ]
 
-  const ret = await mapTransform(def, {
-    transformers,
+  const ret = mapTransformSync(def, {
+    ...options,
     pipelines: { sectionId: sectionIdDef },
   })(data)
 
-  t.deepEqual(ret, expected)
+  assert.deepEqual(ret, expected)
 })
 
-test('should provide index when iterating in reverse', async (t) => {
+test('should provide index when iterating in reverse', () => {
   const def = [
     'content',
     {
@@ -625,34 +559,12 @@ test('should provide index when iterating in reverse', async (t) => {
     ],
   }
 
-  const ret = await mapTransform(def, { transformers })(data, { rev: true })
+  const ret = mapTransformSync(def, options)(data, { rev: true })
 
-  t.deepEqual(ret, expected)
+  assert.deepEqual(ret, expected)
 })
 
-test('should use transformer function provided directly to $transform', async (t) => {
-  const def = [
-    {
-      title: 'content.heading',
-      author: 'meta.writer.username',
-    },
-    { $transform: appendAuthorToTitle },
-  ]
-  const data = {
-    content: { heading: 'The heading' },
-    meta: { writer: { username: 'johnf' } },
-  }
-  const expected = {
-    title: 'The heading - by johnf',
-    author: 'johnf',
-  }
-
-  const ret = await mapTransform(def)(data)
-
-  t.deepEqual(ret, expected)
-})
-
-test('should support $value shorthand', async (t) => {
+test('should support $value shorthand', () => {
   const def = [
     {
       title: ['content.heading', { $value: 'Default title' }],
@@ -665,12 +577,12 @@ test('should support $value shorthand', async (t) => {
     views: 0,
   }
 
-  const ret = await mapTransform(def, { transformers })(data)
+  const ret = mapTransformSync(def, options)(data)
 
-  t.deepEqual(ret, expected)
+  assert.deepEqual(ret, expected)
 })
 
-test('should concat arrays with $concat', async (t) => {
+test('should concat arrays with $concat', () => {
   const def = [
     'org',
     {
@@ -682,12 +594,12 @@ test('should concat arrays with $concat', async (t) => {
   }
   const expected = ['johnf', 'maryk', 'theboss']
 
-  const ret = await mapTransform(def)(data)
+  const ret = mapTransformSync(def, options)(data)
 
-  t.deepEqual(ret, expected)
+  assert.deepEqual(ret, expected)
 })
 
-test('should treat one path given to $concat as an array of one', async (t) => {
+test('should treat one path given to $concat as an array of one', () => {
   const def = [
     'org',
     {
@@ -699,13 +611,12 @@ test('should treat one path given to $concat as an array of one', async (t) => {
   }
   const expected = ['johnf', 'maryk']
 
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  const ret = await mapTransform(def as any)(data)
+  const ret = mapTransformSync(def, options)(data)
 
-  t.deepEqual(ret, expected)
+  assert.deepEqual(ret, expected)
 })
 
-test('should concat arrays with $concatRev in reverse', async (t) => {
+test('should concat arrays with $concatRev in reverse', () => {
   const def = [
     {
       $concatRev: ['users', 'admins'],
@@ -717,12 +628,12 @@ test('should concat arrays with $concatRev in reverse', async (t) => {
   }
   const expected = ['johnf', 'maryk', 'theboss']
 
-  const ret = await mapTransform(def)(data, { rev: true })
+  const ret = mapTransformSync(def, options)(data, { rev: true })
 
-  t.deepEqual(ret, expected)
+  assert.deepEqual(ret, expected)
 })
 
-test('should shallow merge object with $merge', async (t) => {
+test('should shallow merge object with $merge', () => {
   const def = {
     $merge: ['original', 'modified'],
   }
@@ -749,12 +660,12 @@ test('should shallow merge object with $merge', async (t) => {
     tags: ['sports'],
   }
 
-  const ret = await mapTransform(def)(data)
+  const ret = mapTransformSync(def, options)(data)
 
-  t.deepEqual(ret, expected)
+  assert.deepEqual(ret, expected)
 })
 
-test('should shallow merge object with $merge in reverse', async (t) => {
+test('should shallow merge object with $merge in reverse', () => {
   const def = {
     $merge: ['original', 'modified'],
   }
@@ -782,12 +693,219 @@ test('should shallow merge object with $merge in reverse', async (t) => {
     },
   }
 
-  const ret = await mapTransform(def)(data, { rev: true })
+  const ret = mapTransformSync(def, options)(data, { rev: true })
 
-  t.deepEqual(ret, expected)
+  assert.deepEqual(ret, expected)
 })
 
-test('should apply transform from an operation object with Symbol as key', async (t) => {
+test('should use built in map function in reverse', () => {
+  const def = {
+    result: [
+      'status',
+      {
+        $transform: 'map',
+        dictionary: [
+          [200, 'ok'],
+          [404, 'notfound'],
+          ['*', 'error'],
+        ],
+      },
+    ],
+  }
+  const data = { result: 'notfound' }
+  const expected = { status: 404 }
+
+  const ret = mapTransformSync(def, options)(data, { rev: true })
+
+  assert.deepEqual(ret, expected)
+})
+
+test('should use built in explode function in reverse', () => {
+  // explode converts an object to an array of { key, value } pairs.
+  // In reverse, it should convert an array of { key, value } pairs back to an object.
+  const def = {
+    items: ['data', { $transform: 'explode' }],
+  }
+  const data = {
+    items: [
+      { key: 'NOK', value: 1 },
+      { key: 'EUR', value: 0.1 },
+    ],
+  }
+  const expected = {
+    data: { NOK: 1, EUR: 0.1 },
+  }
+
+  const ret = mapTransformSync(def, options)(data, { rev: true })
+
+  assert.deepEqual(ret, expected)
+})
+
+test('should use built in implode function in reverse', () => {
+  // implode converts an array of { key, value } pairs to an object.
+  // In reverse, it should convert an object back to an array of { key, value } pairs.
+  const def = { properties: { $transform: 'implode' } }
+  const data = { properties: { value: 32, unit: 'KG' } }
+  const expected = [
+    { key: 'value', value: 32 },
+    { key: 'unit', value: 'KG' },
+  ]
+
+  const ret = mapTransformSync(def, options)(data, { rev: true })
+
+  assert.deepEqual(ret, expected)
+})
+
+test('should not affect forward when transform is used as mutation property value', () => {
+  // A transform used directly as a mutation property value (no get path)
+  // should still work correctly in forward mode after allowing transforms
+  // to not be plugged in reverse.
+  const def = { $iterate: false, properties: { $transform: 'implode' } }
+  const data = [
+    { key: 'value', value: 32 },
+    { key: 'unit', value: 'KG' },
+  ]
+  const expected = { properties: { value: 32, unit: 'KG' } }
+
+  const ret = mapTransformSync(def, options)(data)
+
+  assert.deepEqual(ret, expected)
+})
+
+test('should use forward-only transform as mutation property value in forward', () => {
+  // A forward-only transform should still work in forward mode
+  const def = {
+    title: { $transform: 'fixed', value: "I'm fixed", $direction: 'fwd' },
+  }
+  const data = { content: 'something' }
+  const expected = { title: "I'm fixed" }
+
+  const ret = mapTransformSync(def, options)(data)
+
+  assert.deepEqual(ret, expected)
+})
+
+test('should skip forward-only transform as mutation property value in reverse', () => {
+  const def = {
+    title: { $transform: 'fixed', value: "I'm fixed", $direction: 'fwd' },
+  }
+  const data = { title: 'The heading' }
+  const expected = {}
+
+  const ret = mapTransformSync(def, options)(data, { rev: true })
+
+  assert.deepEqual(ret, expected)
+})
+
+test('should run bidirectional transform in reverse', () => {
+  // A transform without $direction runs in both directions.
+  // appendEllipsis appends ' ...' so in reverse it also appends.
+  const def = {
+    title: ['content.heading', { $transform: 'appendEllipsis' }],
+  }
+  const data = { title: 'The heading' }
+  const expected = { content: { heading: 'The heading ...' } }
+
+  const ret = mapTransformSync(def, options)(data, { rev: true })
+
+  assert.deepEqual(ret, expected)
+})
+
+test('should use fixed transform as mutation property value in reverse', () => {
+  const def = {
+    title: { $transform: 'fixed', value: 'Always this' },
+  }
+  const data = { title: 'Original' }
+  const expected = {}
+
+  const ret = mapTransformSync(def, options)(data, { rev: true })
+
+  assert.deepEqual(ret, expected)
+})
+
+test('should use explode transform as mutation property value in reverse', () => {
+  // `explode` converts an object to [{key, value}, ...] in forward.
+  // In reverse, it does the opposite: [{key, value}, ...] → object.
+  const def = { items: { $transform: 'explode' } }
+  const data = {
+    items: [
+      { key: 'a', value: 1 },
+      { key: 'b', value: 2 },
+    ],
+  }
+  const expected = { a: 1, b: 2 }
+
+  const ret = mapTransformSync(def, options)(data, { rev: true })
+
+  assert.deepEqual(ret, expected)
+})
+
+test('should use map transform as mutation property value in reverse', () => {
+  // `map` does dictionary lookup. In reverse, it does reverse lookup.
+  const def = {
+    result: {
+      $transform: 'map',
+      dictionary: [
+        ['draft', 'Draft'],
+        ['published', 'Published'],
+      ],
+    },
+  }
+  const data = { result: 'Published' }
+  const expected = 'published'
+
+  const ret = mapTransformSync(def, options)(data, { rev: true })
+
+  assert.deepEqual(ret, expected)
+})
+
+test('should use not transform as mutation property value in reverse', () => {
+  // `not` negates a boolean. It does the same in both directions.
+  const def = {
+    disabled: { $transform: 'not' },
+  }
+  const data = { disabled: true }
+  const expected = false
+
+  const ret = mapTransformSync(def, options)(data, { rev: true })
+
+  assert.deepEqual(ret, expected)
+})
+
+test('should use flatten transform as mutation property value in reverse', () => {
+  // `flatten` flattens nested arrays. Same in both directions.
+  const def = {
+    items: { $transform: 'flatten' },
+  }
+  const data = {
+    items: [
+      [1, 2],
+      [3, 4],
+    ],
+  }
+  const expected = [1, 2, 3, 4]
+
+  const ret = mapTransformSync(def, options)(data, { rev: true })
+
+  assert.deepEqual(ret, expected)
+})
+
+test('should use custom non-directional transform as mutation property value in reverse', () => {
+  // A custom transform (getLength) that doesn't check direction
+  // runs the same in both directions. In reverse, it gets from `len`,
+  // applies getLength, and merges.
+  const def = {
+    len: { $transform: 'getLength' },
+  }
+  const data = { len: 'hello' }
+  const expected = 5
+
+  const ret = mapTransformSync(def, options)(data, { rev: true })
+
+  assert.deepEqual(ret, expected)
+})
+
+test('should apply transform from an operation object with Symbol as key', () => {
   const def = [
     {
       titleLength: ['content.heading', { $transform: Symbol.for('getLength') }],
@@ -800,44 +918,38 @@ test('should apply transform from an operation object with Symbol as key', async
     titleLength: 11,
   }
 
-  const ret = await mapTransform(def, { transformers })(data)
+  const ret = mapTransformSync(def, options)(data)
 
-  t.deepEqual(ret, expected)
+  assert.deepEqual(ret, expected)
 })
 
-test('should throw when transform is given an unknown transformer id', (t) => {
+test('should throw when transform is given an unknown transformer id', () => {
   const def = [
     {
       titleLength: ['content.heading', { $transform: 'unknown' }],
     },
   ]
-
-  const error = t.throws(() => mapTransform(def, { transformers }))
-
-  t.true(error instanceof Error)
-  t.is(
-    error?.message,
-    "Transform operator was given the unknown transformer id 'unknown'",
+  const expectedError = new Error(
+    "Transformer 'unknown' was not found for transform operation",
   )
+
+  assert.throws(() => mapTransformSync(def, options), expectedError)
 })
 
-test('should throw when transform is given an unknown transformer id symbol', (t) => {
+test('should throw when transform is given an unknown transformer id symbol', () => {
   const def = [
     {
       titleLength: ['content.heading', { $transform: Symbol.for('unknown') }],
     },
   ]
-
-  const error = t.throws(() => mapTransform(def, { transformers }))
-
-  t.true(error instanceof Error)
-  t.is(
-    error?.message,
-    "Transform operator was given the unknown transformer id 'Symbol(unknown)'",
+  const expectedError = new Error(
+    "Transformer 'Symbol(unknown)' was not found for transform operation",
   )
+
+  assert.throws(() => mapTransformSync(def, options), expectedError)
 })
 
-test('should throw when transform operation is missing a transformer id', (t) => {
+test('should throw when transform operation is missing a transformer id', () => {
   const def = [
     'content',
     {
@@ -845,17 +957,14 @@ test('should throw when transform operation is missing a transformer id', (t) =>
       title: ['heading', { $transform: null }], // No transformer id
     },
   ] as unknown as TransformDefinition
-
-  const error = t.throws(() => mapTransform(def, { transformers }))
-
-  t.true(error instanceof Error)
-  t.is(
-    error?.message,
-    'Transform operator was given no transformer id or an invalid transformer id',
+  const expectedError = new Error(
+    'Transform operation is missing transformer id',
   )
+
+  assert.throws(() => mapTransformSync(def, options), expectedError)
 })
 
-test('should throw when transform operation has invalid transformer id', async (t) => {
+test('should throw when transform operation has invalid transformer id', () => {
   const def = [
     'content',
     {
@@ -863,17 +972,14 @@ test('should throw when transform operation has invalid transformer id', async (
       title: ['heading', { $transform: { id: 13 } }], // Just something invalid
     },
   ] as unknown as TransformDefinition
-
-  const error = t.throws(() => mapTransform(def, { transformers }))
-
-  t.true(error instanceof Error)
-  t.is(
-    error?.message,
-    'Transform operator was given no transformer id or an invalid transformer id',
+  const expectedError = new Error(
+    'Transform operation was given a transformer id that is not a string or symbol',
   )
+
+  assert.throws(() => mapTransformSync(def, options), expectedError)
 })
 
-test('should run operation objects trought modifyOperationObject', async (t) => {
+test('should run operation objects trought modifyOperationObject', () => {
   const modifyOperationObject = (op: Record<string, unknown>) =>
     op.$append
       ? {
@@ -894,9 +1000,55 @@ test('should run operation objects trought modifyOperationObject', async (t) => 
     title: 'The heading - archived',
   }
 
-  const ret = await mapTransform(def, { transformers, modifyOperationObject })(
-    data,
-  )
+  const ret = mapTransformSync(def, { ...options, modifyOperationObject })(data)
 
-  t.deepEqual(ret, expected)
+  assert.deepEqual(ret, expected)
+})
+
+test('should throw when mapping sync with an async transformer', () => {
+  const def = [
+    {
+      title: 'content.heading',
+      author: 'meta.writer.username',
+    },
+    { $transform: 'appendAuthorToTitleAsync' },
+  ]
+  const data = {
+    content: { heading: 'The heading' },
+    meta: { writer: { username: 'johnf' } },
+  }
+  const expectedError = {
+    name: 'Error',
+    message:
+      "Transformer 'appendAuthorToTitleAsync' returned a promise. You cannot use async transformers when running MapTransform synchronously",
+  }
+
+  assert.throws(() => mapTransformSync(def, options)(data), expectedError)
+})
+
+test('should throw when mapping sync with an async transformer in an iteration', () => {
+  const def = [
+    'content.items[]',
+    {
+      $iterate: true,
+      title: 'heading',
+      author: 'writer',
+    },
+    { $transform: 'appendAuthorToTitleAsync', $iterate: true },
+  ]
+  const data = {
+    content: {
+      items: [
+        { heading: 'The heading', writer: 'johnf' },
+        { heading: 'Another heading', writer: 'lucyk' },
+      ],
+    },
+  }
+  const expectedError = {
+    name: 'Error',
+    message:
+      "Transformer 'appendAuthorToTitleAsync' returned a promise. You cannot use async transformers when running MapTransform synchronously",
+  }
+
+  assert.throws(() => mapTransformSync(def, options)(data), expectedError)
 })

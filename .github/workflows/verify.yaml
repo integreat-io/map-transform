@@ -6,22 +6,40 @@ on:
   pull_request:
     branches: [main]
 
+permissions:
+  contents: read
+
 jobs:
   verify:
     name: Lint and test
     runs-on: ubuntu-latest
-
     strategy:
       matrix:
-        node-version: [18.19, 20.x, 22.x]
-
+        node-version: [22, 24, 26]
     steps:
-      - uses: actions/checkout@v3
+      - uses: actions/checkout@v7
       - name: Use Node.js ${{ matrix.node-version }}
-        uses: actions/setup-node@v3
+        uses: actions/setup-node@v7
         with:
           node-version: ${{ matrix.node-version }}
           cache: 'npm'
       - run: npm ci
       - run: npm run lint
+      - run: npm run check-types
       - run: npm test
+
+  verify_legacy:
+    name: Lint and test
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        node-version: [18.19, 20]
+    steps:
+      - uses: actions/checkout@v7
+      - name: Use Node.js ${{ matrix.node-version }}
+        uses: actions/setup-node@v7
+        with:
+          node-version: ${{ matrix.node-version }}
+          cache: 'npm'
+      - run: npm ci
+      - run: npm run test:legacy

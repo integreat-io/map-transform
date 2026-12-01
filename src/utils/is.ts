@@ -1,4 +1,4 @@
-import type { Path } from '../types.js'
+import type { Path } from '../typesNext.js'
 
 export const isObject = (value: unknown): value is Record<string, unknown> =>
   Object.prototype.toString.call(value) === '[object Object]'
@@ -23,3 +23,11 @@ export const isNotNullOrUndefined = <T>(value: T): value is NonNullable<T> =>
 
 export const isNonEmptyArray = <T>(value: unknown): value is T[] =>
   Array.isArray(value) && value.length > 0
+
+export const isNonvalue = (
+  value: unknown,
+  nonvalues: unknown[] = [undefined],
+) => nonvalues.includes(value)
+
+export const isPromise = (value: unknown): value is Promise<unknown> =>
+  value instanceof Promise

@@ -1,23 +1,39 @@
-import test from 'ava'
+import test from 'node:test'
+import assert from 'node:assert/strict'
 
-import mapTransform, { transform, apply, fwd, rev, filter } from '../index.js'
+import { mapTransformSync, mapTransformAsync } from '../mapTransform.js'
 
 // Setup
 
+const isTrue = () => () => () => true
+const dontTouch = () => () => (value: unknown) => value
+const dontTouchAsync = () => () => async (value: unknown) => value
+const castNumber = () => () => (value: unknown) => Number(value)
+const castString = () => () => (value: unknown) => String(value)
+
+const transformers = {
+  isTrue,
+  dontTouch,
+  dontTouchAsync,
+  castNumber,
+  castString,
+}
+
 const castEntry = [
-  fwd(filter(() => async () => true)),
-  rev(transform(() => async (data) => data)),
+  { $filter: 'isTrue', $direction: 'fwd' },
+  { $transform: 'dontTouch', $direction: 'rev' },
   {
     $iterate: true,
     id: 'id',
-    title: ['title', transform(() => async (value) => String(value))],
-    viewCount: ['viewCount', transform(() => async (value) => Number(value))],
+    title: ['title', { $transform: 'castString' }],
+    viewCount: ['viewCount', { $transform: 'castNumber' }],
   },
-  fwd(transform(() => async (data) => data)),
-  rev(filter(() => async () => true)),
+  { $transform: 'dontTouch', $direction: 'fwd' },
+  { $filter: 'isTrue', $direction: 'rev' },
 ]
 
 const getItems = 'data.entries'
+const getItemsAsync = ['data.entries', { $transform: 'dontTouchAsync' }]
 
 const entryMutation = [
   'items[]',
@@ -39,112 +55,27 @@ const recursive = {
   comments: ['children[]', { $apply: 'recursive', $iterate: true }],
 }
 
+const pipelineWithRoot = {
+  id: 'id',
+  type: '^^.settings.type',
+}
+
 const pipelines = {
   cast_entry: castEntry,
   getItems,
+  getItemsAsync,
   [Symbol.for('getItems')]: getItems,
   hitsOnly,
   entry: entryMutation,
   recursive,
+  pipelineWithRoot,
 }
 
-const options = { pipelines }
+const options = { pipelines, transformers }
 
 // Tests
 
-test('should apply pipeline by id', async (t) => {
-  const def = [
-    {
-      title: 'content.heading',
-      viewCount: 'meta.hits',
-    },
-    apply('cast_entry'),
-  ]
-  const data = {
-    content: { heading: 'The heading' },
-    meta: { hits: '45' },
-  }
-  const expected = {
-    id: undefined,
-    title: 'The heading',
-    viewCount: 45,
-  }
-
-  const ret = await mapTransform(def, options)(data)
-
-  t.deepEqual(ret, expected)
-})
-
-test('should apply path pipeline by id', async (t) => {
-  const def = [
-    apply('getItems'),
-    {
-      title: 'content.heading',
-    },
-  ]
-  const data = {
-    data: {
-      entries: {
-        content: { heading: 'The heading' },
-      },
-    },
-  }
-  const expected = {
-    title: 'The heading',
-  }
-
-  const ret = await mapTransform(def, options)(data)
-
-  t.deepEqual(ret, expected)
-})
-
-test('should apply path pipeline by id as Symbol', async (t) => {
-  const def = [
-    apply(Symbol.for('getItems')),
-    {
-      title: 'content.heading',
-    },
-  ]
-  const data = {
-    data: {
-      entries: {
-        content: { heading: 'The heading' },
-      },
-    },
-  }
-  const expected = {
-    title: 'The heading',
-  }
-
-  const ret = await mapTransform(def, options)(data)
-
-  t.deepEqual(ret, expected)
-})
-
-test('should apply pipeline by id in reverse', async (t) => {
-  const def = [
-    apply('getItems'),
-    {
-      title: 'content.heading',
-    },
-  ]
-  const data = {
-    title: 'The heading',
-  }
-  const expected = {
-    data: {
-      entries: {
-        content: { heading: 'The heading' },
-      },
-    },
-  }
-
-  const ret = await mapTransform(def, options)(data, { rev: true })
-
-  t.deepEqual(ret, expected)
-})
-
-test('should apply pipeline as operation object', async (t) => {
+test('should apply pipeline by id', () => {
   const def = [
     {
       title: 'content.heading',
@@ -162,12 +93,104 @@ test('should apply pipeline as operation object', async (t) => {
     viewCount: 45,
   }
 
-  const ret = await mapTransform(def, options)(data)
+  const ret = mapTransformSync(def, options)(data)
 
-  t.deepEqual(ret, expected)
+  assert.deepEqual(ret, expected)
 })
 
-test('should iterate applied pipeline', async (t) => {
+test('should apply path pipeline by id', () => {
+  const def = [
+    { $apply: 'getItems' },
+    {
+      title: 'content.heading',
+    },
+  ]
+  const data = {
+    data: {
+      entries: {
+        content: { heading: 'The heading' },
+      },
+    },
+  }
+  const expected = {
+    title: 'The heading',
+  }
+
+  const ret = mapTransformSync(def, options)(data)
+
+  assert.deepEqual(ret, expected)
+})
+
+test('should apply path pipeline by id as Symbol', () => {
+  const def = [
+    { $apply: Symbol.for('getItems') },
+    {
+      title: 'content.heading',
+    },
+  ]
+  const data = {
+    data: {
+      entries: {
+        content: { heading: 'The heading' },
+      },
+    },
+  }
+  const expected = {
+    title: 'The heading',
+  }
+
+  const ret = mapTransformSync(def, options)(data)
+
+  assert.deepEqual(ret, expected)
+})
+
+test('should apply pipeline by id in reverse', () => {
+  const def = [
+    { $apply: 'getItems' },
+    {
+      title: 'content.heading',
+    },
+  ]
+  const data = {
+    title: 'The heading',
+  }
+  const expected = {
+    data: {
+      entries: {
+        content: { heading: 'The heading' },
+      },
+    },
+  }
+
+  const ret = mapTransformSync(def, options)(data, { rev: true })
+
+  assert.deepEqual(ret, expected)
+})
+
+test('should apply async pipeline', async () => {
+  const def = [
+    { $apply: 'getItemsAsync' },
+    {
+      title: 'content.heading',
+    },
+  ]
+  const data = {
+    data: {
+      entries: {
+        content: { heading: 'The heading' },
+      },
+    },
+  }
+  const expected = {
+    title: 'The heading',
+  }
+
+  const ret = await mapTransformAsync(def, options)(data)
+
+  assert.deepEqual(ret, expected)
+})
+
+test('should iterate applied pipeline', () => {
   const def = [{ $apply: 'hitsOnly', $iterate: true }]
   const data = [
     {
@@ -188,13 +211,13 @@ test('should iterate applied pipeline', async (t) => {
     },
   ]
 
-  const ret = await mapTransform(def, options)(data)
+  const ret = mapTransformSync(def, options)(data)
 
-  t.deepEqual(ret, expected)
+  assert.deepEqual(ret, expected)
 })
 
-test('should apply pipeline from array path', async (t) => {
-  const def = { data: ['content.data[].createOrMutate', apply('entry')] }
+test('should apply pipeline from array path', () => {
+  const def = { data: ['content.data[].createOrMutate', { $apply: 'entry' }] }
   const data = {
     content: {
       data: [
@@ -222,14 +245,14 @@ test('should apply pipeline from array path', async (t) => {
     ],
   }
 
-  const ret = await mapTransform(def, options)(data)
+  const ret = mapTransformSync(def, options)(data)
 
-  t.deepEqual(ret, expected)
+  assert.deepEqual(ret, expected)
 })
 
-test('should apply pipeline from array path in reverse', async (t) => {
+test('should apply pipeline from array path in reverse', () => {
   const def = {
-    data: ['content.data[].createOrMutate', apply('entry')],
+    data: ['content.data[].createOrMutate', { $apply: 'entry' }],
   }
   const data = {
     data: [
@@ -256,34 +279,35 @@ test('should apply pipeline from array path in reverse', async (t) => {
         },
       ],
     },
+    params: { source: undefined }, // Set on the root in reverse, from `^^params.source`
   }
 
-  const ret = await mapTransform(def, options)(data, { rev: true })
+  const ret = mapTransformSync(def, options)(data, { rev: true })
 
-  t.deepEqual(ret, expected)
+  assert.deepEqual(ret, expected)
 })
 
-test('should apply pipeline as operation object going forward only', async (t) => {
+test('should apply pipeline as operation object going forward only', () => {
   const def = [
     { title: 'content.heading', viewCount: 'meta.hits' },
     { $apply: 'cast_entry', $direction: 'fwd' },
   ]
   const dataFwd = { content: { heading: 'The heading' }, meta: { hits: '45' } }
-  const expectedFwd = { title: 'The heading', viewCount: 45, id: undefined }
+  const expectedFwd = { id: undefined, title: 'The heading', viewCount: 45 }
   const dataRev = { title: 'The heading', viewCount: '45' }
   const expectedRev = {
     content: { heading: 'The heading' },
     meta: { hits: '45' },
   }
 
-  const retFwd = await mapTransform(def, options)(dataFwd)
-  const retRev = await mapTransform(def, options)(dataRev, { rev: true })
+  const retFwd = mapTransformSync(def, options)(dataFwd)
+  const retRev = mapTransformSync(def, options)(dataRev, { rev: true })
 
-  t.deepEqual(retFwd, expectedFwd)
-  t.deepEqual(retRev, expectedRev)
+  assert.deepEqual(retFwd, expectedFwd)
+  assert.deepEqual(retRev, expectedRev)
 })
 
-test('should apply pipeline as operation object going in reverse only', async (t) => {
+test('should apply pipeline as operation object going in reverse only', () => {
   const def = [
     { title: 'content.heading', viewCount: 'meta.hits' },
     { $apply: 'cast_entry', $direction: 'rev' },
@@ -296,37 +320,37 @@ test('should apply pipeline as operation object going in reverse only', async (t
     meta: { hits: 45 },
   }
 
-  const retFwd = await mapTransform(def, options)(dataFwd)
-  const retRev = await mapTransform(def, options)(dataRev, { rev: true })
+  const retFwd = mapTransformSync(def, options)(dataFwd)
+  const retRev = mapTransformSync(def, options)(dataRev, { rev: true })
 
-  t.deepEqual(retFwd, expectedFwd)
-  t.deepEqual(retRev, expectedRev)
+  assert.deepEqual(retFwd, expectedFwd)
+  assert.deepEqual(retRev, expectedRev)
 })
 
-test('should use forward alias', async (t) => {
+test('should use forward alias', () => {
   const optionsWithAlias = { ...options, fwdAlias: 'from' }
   const def = [
     { title: 'content.heading', viewCount: 'meta.hits' },
     { $apply: 'cast_entry', $direction: 'from' },
   ]
   const dataFwd = { content: { heading: 'The heading' }, meta: { hits: '45' } }
-  const expectedFwd = { title: 'The heading', viewCount: 45, id: undefined }
+  const expectedFwd = { id: undefined, title: 'The heading', viewCount: 45 }
   const dataRev = { title: 'The heading', viewCount: '45' }
   const expectedRev = {
     content: { heading: 'The heading' },
     meta: { hits: '45' },
   }
 
-  const retFwd = await mapTransform(def, optionsWithAlias)(dataFwd)
-  const retRev = await mapTransform(def, optionsWithAlias)(dataRev, {
+  const retFwd = mapTransformSync(def, optionsWithAlias)(dataFwd)
+  const retRev = mapTransformSync(def, optionsWithAlias)(dataRev, {
     rev: true,
   })
 
-  t.deepEqual(retFwd, expectedFwd)
-  t.deepEqual(retRev, expectedRev)
+  assert.deepEqual(retFwd, expectedFwd)
+  assert.deepEqual(retRev, expectedRev)
 })
 
-test('should use reverse alias', async (t) => {
+test('should use reverse alias', () => {
   const optionsWithAlias = { ...options, revAlias: 'to' }
   const def = [
     { title: 'content.heading', viewCount: 'meta.hits' },
@@ -340,39 +364,55 @@ test('should use reverse alias', async (t) => {
     meta: { hits: 45 },
   }
 
-  const retFwd = await mapTransform(def, optionsWithAlias)(dataFwd)
-  const retRev = await mapTransform(def, optionsWithAlias)(dataRev, {
+  const retFwd = mapTransformSync(def, optionsWithAlias)(dataFwd)
+  const retRev = mapTransformSync(def, optionsWithAlias)(dataRev, {
     rev: true,
   })
 
-  t.deepEqual(retFwd, expectedFwd)
-  t.deepEqual(retRev, expectedRev)
+  assert.deepEqual(retFwd, expectedFwd)
+  assert.deepEqual(retRev, expectedRev)
 })
 
-test('should apply path pipeline through operaion object with id as Symbol', async (t) => {
-  const def = [
-    { $apply: Symbol.for('getItems') },
-    {
-      title: 'content.heading',
-    },
-  ]
+test('should support root in applied pipeline', () => {
+  const def = {
+    $direction: 'from',
+    response: [
+      'data',
+      {
+        id: 'key',
+        title: 'content.heading',
+        settings: { type: { $value: 'wrong' } },
+        viewCount: { $value: '183' },
+      },
+      { $apply: 'cast_entry' },
+      {
+        $modify: true,
+        meta: { $apply: 'pipelineWithRoot' },
+      },
+    ],
+  }
   const data = {
     data: {
-      entries: {
-        content: { heading: 'The heading' },
-      },
+      key: 'key1',
+      content: { heading: 'The heading' },
     },
+    settings: { type: 'other' },
   }
   const expected = {
-    title: 'The heading',
+    response: {
+      id: 'key1',
+      title: 'The heading',
+      viewCount: 183,
+      meta: { id: 'key1', type: 'other' },
+    },
   }
 
-  const ret = await mapTransform(def, options)(data)
+  const ret = mapTransformSync(def, options)(data)
 
-  t.deepEqual(ret, expected)
+  assert.deepEqual(ret, expected)
 })
 
-test('should handle pipelines that applies themselves', async (t) => {
+test('should handle pipelines that applies themselves', () => {
   const def = [{ $apply: 'recursive' }]
   const data = {
     key: 'ent1',
@@ -405,45 +445,46 @@ test('should handle pipelines that applies themselves', async (t) => {
     ],
   }
 
-  const ret = await mapTransform(def, options)(data)
+  const ret = mapTransformSync(def, options)(data)
 
-  t.deepEqual(ret, expected)
+  assert.deepEqual(ret, expected)
 })
 
-test('should throw when applying an unknown pipeline id', (t) => {
-  const def = [
-    {
-      title: 'content.heading',
-      viewCount: 'meta.hits',
-    },
-    apply('unknown'),
-  ]
+test('should apply different pipelines from the same options object', () => {
+  const defA = ['data.entries', { $apply: 'cast_entry' }]
+  const defB = { $apply: 'hitsOnly' }
+  const data = {
+    data: { entries: [{ id: 'ent1', title: 'Entry 1', viewCount: '12' }] },
+    meta: { hits: 1 },
+  }
+  const expectedA = [{ id: 'ent1', title: 'Entry 1', viewCount: 12 }]
+  const expectedB = { hits: 1 }
 
-  const error = t.throws(() => mapTransform(def, options))
+  const retA = mapTransformSync(defA, options)(data)
+  const retB = mapTransformSync(defB, options)(data)
 
-  t.true(error instanceof Error)
-  t.is(error?.message, "Failed to apply pipeline 'unknown'. Unknown pipeline")
+  assert.deepEqual(retA, expectedA)
+  assert.deepEqual(retB, expectedB)
 })
 
-test('should throw when applying an unknown pipeline id as Symbol', (t) => {
-  const def = [
-    {
-      title: 'content.heading',
-      viewCount: 'meta.hits',
-    },
-    apply(Symbol.for('unknown')),
-  ]
+test('should apply different async pipelines from the same options object', async () => {
+  const defA = [{ $apply: 'getItemsAsync' }, { $apply: 'cast_entry' }]
+  const defB = { $apply: 'hitsOnly' }
+  const data = {
+    data: { entries: [{ id: 'ent1', title: 'Entry 1', viewCount: '12' }] },
+    meta: { hits: 1 },
+  }
+  const expectedA = [{ id: 'ent1', title: 'Entry 1', viewCount: 12 }]
+  const expectedB = { hits: 1 }
 
-  const error = t.throws(() => mapTransform(def, options))
+  const retA = await mapTransformAsync(defA, options)(data)
+  const retB = await mapTransformAsync(defB, options)(data)
 
-  t.true(error instanceof Error)
-  t.is(
-    error?.message,
-    "Failed to apply pipeline 'Symbol(unknown)'. Unknown pipeline",
-  )
+  assert.deepEqual(retA, expectedA)
+  assert.deepEqual(retB, expectedB)
 })
 
-test('should throw when applying an unknown pipeline as operation object', (t) => {
+test('should throw when applying an unknown pipeline id', () => {
   const def = [
     {
       title: 'content.heading',
@@ -451,14 +492,29 @@ test('should throw when applying an unknown pipeline as operation object', (t) =
     },
     { $apply: 'unknown' },
   ]
+  const expectedError = new Error(
+    "Failed to apply pipeline 'unknown'. Unknown pipeline",
+  )
 
-  const error = t.throws(() => mapTransform(def, options))
-
-  t.true(error instanceof Error)
-  t.is(error?.message, "Failed to apply pipeline 'unknown'. Unknown pipeline")
+  assert.throws(() => mapTransformSync(def, options), expectedError)
 })
 
-test('should throw when applying an unknown pipeline in a provided pipeline', (t) => {
+test('should throw when applying an unknown pipeline id as Symbol', () => {
+  const def = [
+    {
+      title: 'content.heading',
+      viewCount: 'meta.hits',
+    },
+    { $apply: Symbol.for('unknown') },
+  ]
+  const expectedError = new Error(
+    "Failed to apply pipeline 'Symbol(unknown)'. Unknown pipeline",
+  )
+
+  assert.throws(() => mapTransformSync(def, options), expectedError)
+})
+
+test('should throw when applying an unknown pipeline in a provided pipeline', () => {
   const def = [
     {
       title: 'content.heading',
@@ -468,41 +524,40 @@ test('should throw when applying an unknown pipeline in a provided pipeline', (t
   ]
   const ourPipeline = [{ $apply: 'unknownInPipeline' }]
   const options = { pipelines: { ourPipeline } }
-
-  const error = t.throws(() => mapTransform(def, options))
-
-  t.true(error instanceof Error)
-  t.is(
-    error?.message,
+  const expectedError = new Error(
     "Failed to apply pipeline 'unknownInPipeline'. Unknown pipeline",
   )
+
+  assert.throws(() => mapTransformSync(def, options), expectedError)
 })
 
-test('should throw when applying an unknown pipeline inside an operation', (t) => {
+test('should throw when applying an unknown pipeline inside an operation', () => {
   const def = [
     {
-      title: 'content.heading',
-      viewCount: 'meta.hits',
+      $if: { $apply: 'unknown' },
+      then: {
+        title: 'content.heading',
+        viewCount: 'meta.hits',
+      },
     },
-    fwd({ $apply: 'unknown' }),
   ]
+  const expectedError = new Error(
+    "Failed to apply pipeline 'unknown'. Unknown pipeline",
+  )
 
-  const error = t.throws(() => mapTransform(def, options))
-
-  t.true(error instanceof Error)
-  t.is(error?.message, "Failed to apply pipeline 'unknown'. Unknown pipeline")
+  assert.throws(() => mapTransformSync(def, options), expectedError)
 })
 
-test('should throw when applying an unknown pipeline inside a transform object', (t) => {
+test('should throw when applying an unknown pipeline inside a transform object', () => {
   const def = [
     {
       title: ['content.heading', { $apply: 'unknown' }],
       viewCount: 'meta.hits',
     },
   ]
+  const expectedError = new Error(
+    "Failed to apply pipeline 'unknown'. Unknown pipeline",
+  )
 
-  const error = t.throws(() => mapTransform(def, options))
-
-  t.true(error instanceof Error)
-  t.is(error?.message, "Failed to apply pipeline 'unknown'. Unknown pipeline")
+  assert.throws(() => mapTransformSync(def, options), expectedError)
 })

@@ -9,8 +9,6 @@ import { prepareOptions, preparePipelines } from './utils/prepareOptions.js'
 import { populateState, getStateValue, noopNext } from './utils/stateHelpers.js'
 
 /**
- * @deprecated Use `mapTransformAsync` or `mapTransformSync` instead.
- *
  * Return a function that will transform data according to the given transform
  * definition, and with the provided options. The returned function will also
  * accept an optional initial state, that will be used as a starting point for

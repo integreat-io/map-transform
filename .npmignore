@@ -1,8 +1,0 @@
-src/
-dist/tests/
-*.test*
-.*
-tsconfig.json
-tsconfig.json
-*.config.js
-*.config.cjs

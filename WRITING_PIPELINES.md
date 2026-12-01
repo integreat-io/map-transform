@@ -6,6 +6,10 @@ declarative definitions. Definitions are plain JavaScript objects
 (JSON-compatible) and are bidirectional — the same definition transforms data
 forward and in reverse.
 
+This guide describes `map-transform/next`, the implementation for the upcoming
+v2.0. See [the README](./README.md) for the full reference, and for how the
+default API differs.
+
 ## Core Concepts
 
 **MapTransform** takes a definition and returns a mapper function. The mapper
@@ -13,7 +17,7 @@ transforms source data into target data. Run it with `{ rev: true }` to reverse
 the transformation.
 
 ```js
-import { mapTransformSync } from 'map-transform'
+import { mapTransformSync } from 'map-transform/next'
 
 const def = { title: 'content.heading' }
 const mapper = mapTransformSync(def, options)
@@ -22,9 +26,9 @@ const target = mapper(sourceData) // Forward
 const source = mapper(targetData, { rev: true }) // Reverse
 ```
 
-There are three exports: `mapTransform` (default, async, legacy),
-`mapTransformSync` (sync), and `mapTransformAsync` (async). Prefer
-`mapTransformSync` or `mapTransformAsync`.
+`map-transform/next` exports `mapTransformSync` (sync) and `mapTransformAsync`
+(async, also the default export). Use `mapTransformAsync` when a transformer
+returns a promise.
 
 ## Pipelines
 
@@ -35,8 +39,7 @@ Steps can be paths, mutation objects, or operation objects.
 const def = [
   'data.items[]', // Get path
   {
-    // Mutation object
-    $iterate: true,
+    // Mutation object, applied to each item in the array
     id: 'articleNo',
     title: ['headline', { $transform: 'maxLength', length: 20 }],
   },
@@ -139,10 +142,7 @@ an iteration sets `meta.section` on the object holding the array, which is where
 it was read from going forward:
 
 ```js
-const def = [
-  'items[]',
-  { $iterate: true, id: 'key', section: '^.^.meta.section' },
-]
+const def = ['items[]', { id: 'key', section: '^.^.meta.section' }]
 // Forward: { meta: { section: 'news' }, items: [{ key: 'ent1' }] } → [{ id: 'ent1', section: 'news' }]
 // Reverse: [{ id: 'ent1', section: 'news' }] → { meta: { section: 'news' }, items: [{ key: 'ent1' }] }
 ```
@@ -202,6 +202,16 @@ const def = { 'articles[]': 'content.items' }
 | `$direction: 'rev'`  | Only apply this mutation going in reverse                                               |
 | `$noDefaults: true`  | Don't include default values or undefined props in this mutation object or its children |
 | `$alwaysApply: true` | Apply mutation even when input is a nonvalue                                            |
+
+### `$iterate: false`
+
+A mutation object is applied to each item in an array. Set `$iterate: false` to
+build one object from the array as a whole:
+
+```js
+const def = ['items', { $iterate: false, ids: 'id', first: '[0].title' }]
+// { items: [{ id: 'ent1', title: 'A' }, { id: 'ent2', title: 'B' }] } → { ids: ['ent1', 'ent2'], first: 'A' }
+```
 
 ### `$modify`
 
@@ -335,7 +345,8 @@ Tries each pipeline in order until one returns a non-`undefined` value. Common
 pattern for default values. Supports `$iterate: true` and `$direction`.
 
 In reverse, alternatives run in reverse order, but the first pipeline always
-runs (as it typically acts as the set path).
+runs (as it typically acts as the set path). When the value is a nonvalue in
+reverse, pipelines with nothing but `$value` operations are used as defaults.
 
 ### `$array` — Build an Array
 
@@ -374,8 +385,8 @@ also `$concatRev` which reverses the direction.
 }
 ```
 
-Deep-merges results of all pipelines. Rightmost values win on conflicts.
-`undefined` never overwrites. Destructive in reverse.
+Merges the top-level props of the results of all pipelines. Rightmost values win
+on conflicts. `undefined` never overwrites. Destructive in reverse.
 
 ### `$lookup` — Look Up in Array
 
@@ -397,20 +408,22 @@ mode.
 Same as `$lookup` but in the opposite direction. Looks up going in reverse,
 extracts going forward.
 
-### `$value` — Set a Value (Shorthand)
+### `$value` / `$fixed` — Set a Value
 
 ```js
 {
   $value: 'Anonymous'
 }
+{
+  $fixed: 'customer'
+}
 ```
 
-Shorthand for `{ $transform: 'value', value: 'Anonymous' }`. Sets a fixed value
-in the pipeline. Respects `noDefaults` (returns `undefined` when `noDefaults` is
-true). Use `{ $transform: 'fixed', value: ... }` for values that should persist
-even with `noDefaults`.
+Sets the given value in the pipeline, replacing what is there. `$value` respects
+`noDefaults` (returns `undefined` when `noDefaults` is true). Use `$fixed` for
+values that should be set even with `noDefaults`.
 
-### `$and` / `$or` — Logical Operations (Shorthand)
+### `$and` / `$or` / `$not` — Logical Operations (Shorthand)
 
 ```js
 {
@@ -419,33 +432,36 @@ even with `noDefaults`.
 {
   $or: ['active', 'draft']
 }
+{
+  $not: 'active'
+}
 ```
 
-Shorthands for the `logical` transformer. Runs pipelines, forces to boolean,
-applies AND/OR logic. Typically used with `$if`.
+`$and` and `$or` are shorthands for the `logical` transformer. They run the
+pipelines, force the results to boolean, and apply AND/OR logic. `$not` is a
+shorthand for the `not` transformer, and negates the result of its pipeline.
+Typically used with `$if`.
 
 ## Built-in Transformers
 
-Provide these via `options.transformers` or use them by name in
-`$transform`/`$filter` operations.
+These are always available by name in `$transform`/`$filter` operations. Provide
+your own transformers via `options.transformers`.
 
 | Transformer | Description                                                                                                                                 |
 | ----------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
 | `bucket`    | Splits array into named buckets by condition, size, or `groupByPath`                                                                        |
 | `compare`   | Compares values. Props: `path`, `match`/`matchPath`, `operator` (`=`, `!=`, `>`, `>=`, `<`, `<=`, `in`, `exists`), `not`                    |
-| `explode`   | Object → array of `{ key, value }` pairs. In reverse, array → `{ key: index, value }`                                                       |
+| `explode`   | Object or array → array of `{ key, value }` pairs, with indices as keys for an array. In reverse, rebuilds the object or array              |
 | `implode`   | Opposite of `explode`. Implodes forward, explodes in reverse.                                                                               |
-| `fixed`     | Sets a value. Like `value` but ignores `noDefaults`.                                                                                        |
 | `flatten`   | Flattens nested arrays. Props: `depth` (default: 1)                                                                                         |
 | `index`     | Returns current iteration index (0 outside iteration)                                                                                       |
-| `logical`   | AND/OR logic on pipelines. Props: `operator` (`AND`/`OR`), `pipelines`                                                                      |
+| `logical`   | AND/OR logic on pipelines. Props: `operator` (`AND`/`OR`), `path` (an array of pipelines)                                                   |
 | `map`       | Dictionary mapping with array of `[from, to]` tuples. Props: `dictionary` (a dictionary or the id of a dictionary), `flip`. Wildcard: `'*'` |
-| `merge`     | Deep-merges objects from pipelines in `path`.                                                                                               |
+| `merge`     | Merges the top-level props of the objects from the pipelines in `path`.                                                                     |
 | `mergeRev`  | Opposite direction of `merge`.                                                                                                              |
-| `not`       | Boolean negation of the value                                                                                                               |
+| `not`       | Boolean negation of the value, or of the value from the pipeline in `path`                                                                  |
 | `project`   | Keeps/removes object props. Props: `include`/`exclude` (arrays of strings), `includePath`/`excludePath`                                     |
 | `sort`      | Sorts arrays. Props: `path` (dot notation), `asc` (default: true)                                                                           |
-| `value`     | Sets a fixed value. Skipped when `noDefaults` is true.                                                                                      |
 
 ## Options Object
 
@@ -481,13 +497,14 @@ const myTransformer = (props) => (options) => (data, state) => {
   // props: properties from the operation object (e.g., { length: 20 })
   // options: MapTransform options with defaults
   // data: current value in the pipeline
-  // state: { rev, flip, noDefaults, iterate, index, ... }
+  // state: { rev, flip, noDefaults, index, ... }
   return transformedData
 }
 ```
 
 Transformers should be pure functions: don't mutate `data`, don't rely on
-external state.
+external state. A transformer may only return a promise when the definition is
+run with `mapTransformAsync`.
 
 ## Reverse Mapping
 
@@ -537,7 +554,7 @@ You can provide an initial target object that set paths will set their values
 on:
 
 ```js
-const mapper = mapTransform(['content.heading', '>title'])
+const mapper = mapTransformSync(['content.heading', '>title'])
 const target = { id: '12345', title: 'Default title' }
 mapper(sourceData, { target })
 // --> { id: '12345', title: 'The heading' }
@@ -559,11 +576,8 @@ path sets on it. This might change in v2.0.
 ### Iterating an array of objects
 
 ```js
-{
-  $iterate: true,
-  id: 'itemId',
-  name: 'itemName',
-}
+// A mutation object is applied to each item in an array
+const def = ['data.items[]', { id: 'itemId', name: 'itemName' }]
 ```
 
 ### Pipeline with path + transform

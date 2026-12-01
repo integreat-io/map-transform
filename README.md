@@ -15,15 +15,20 @@ Some highlighted features:
   (transformers) etc. where they apply.
 - Your data pass through transform pipelines, which may include several steps of
   paths and transformers. You define pipelines anywhere you'd like, both for
-  transforming objects or array of values, or for object props and primite
+  transforming objects or array of values, or for object props and primitive
   values.
 - By defining how to transform data from one object to another, you implicitly
   define how to transform the other way – from the target to the original (with
   some gotchas).
 
+This README is the reference for everything MapTransform can do. For a shorter
+introduction to how definitions are written, see
+[Writing MapTransform Pipelines](./WRITING_PIPELINES.md), a guide written for AI
+agents. It describes [the `next` version](#the-next-version).
+
 ## Getting started
 
-### Prerequisits
+### Prerequisites
 
 Requires node v14, but note that we are not actively testing older versions than
 v18.19 anymore. We recommend using node v22 or newer.
@@ -73,7 +78,7 @@ const def = {
 }
 
 // You feed it to mapTransform and get a function that will transform data
-// according to your defintion
+// according to your definition
 const mapper = mapTransform(def)
 
 // Now, run the source object through the mapper and get what you want
@@ -123,7 +128,7 @@ await mapTransform(def)(source)
 // }
 ```
 
-And if you want the actual date instead of the microseconds since the seventies:
+And if you want the actual date instead of the milliseconds since the seventies:
 
 ```javascript
 import mapTransform from 'map-transform'
@@ -192,7 +197,7 @@ supported.
 Think of a mutation object as a description of the object structure you want.
 
 > [!NOTE] Mutation objects were previously called "transform objects", and
-> "mapping objects" before that. We're changing our terminalogy to keep in line
+> "mapping objects" before that. We're changing our terminology to keep in line
 > with the [Integreat project](https://github.com/integreat-io/integreat), where
 > MapTransform originally started and was spawned out from.
 
@@ -230,7 +235,7 @@ const def2 = {
 When you transform an array of data with a mutation object, you'll have to set
 `$iterate: true` to have each item in the data array be transformed with the
 mutation object. If you don't, the entire array will be passed to the mutation
-object. This will in most cases have the (propably unwanted) effect of returning
+object. This will in most cases have the (probably unwanted) effect of returning
 one object with an array of values on every property.
 
 ```javascript
@@ -254,10 +259,10 @@ one.
 
 ```javascript
 const def = {
-  $iterate: false
+  $iterate: false,
   'articles[]': {
-    title: 'heading'
-  }
+    title: 'heading',
+  },
 }
 
 // -->
@@ -268,7 +273,7 @@ const def = {
 // }
 ```
 
-A bonus of using the `[]` suffix, is that when key has another mutation object
+A bonus of using the `[]` suffix, is that when a key has another mutation object
 as its value, this mutation object will be iterated by default (no need to set
 the `$iterate` property). This does not happen to pipelines, paths, or
 operations.
@@ -386,9 +391,9 @@ inherited.
 
 #### Directional mutation objects
 
-A mutation object will by default applied both when transforming forward, which
-is the default, and in reverse (by setting the option `rev: true`). You may
-alter this by setting the `$direction` prop on a mutation object, with `fwd`
+A mutation object will by default be applied both when transforming forward,
+which is the default, and in reverse (by setting the option `rev: true`). You
+may alter this by setting the `$direction` prop on a mutation object, with `fwd`
 `rev`, or `both` (the default) as possible values.
 
 When running a forward transformation, mutation objects marked with
@@ -531,7 +536,7 @@ array. See also [the `iterate` operation](#iterate-operation) for more.
 
 A central building block of MapTransform is the path, which at the most basic
 will be the key of an object prop to fetch, and you may fetch deeper values by
-putting property keys together seperated by a dot `.`.
+putting property keys together separated by a dot `.`.
 
 For example, given the data below:
 
@@ -548,7 +553,7 @@ const data = {
 ... the path `id` will get `'12345'`, and 'content.title' will get
 `'The title'`.
 
-Paths that does not match a property in the data, will return `undefined`.
+Paths that do not match a property in the data, will return `undefined`.
 MapTransform will never return an error when paths don't match the data, not
 even if the lower levels are missing (counter to the usual behavior of
 JavaScript and other programming languages). So when getting `unknown.path` from
@@ -559,8 +564,8 @@ at the path `content.text`, you will get the following object:
 `{ content: { text: 'The text' } }`. Inside a MapTransform transformation, you
 would usually set several paths that would combine to a bigger object structure.
 
-Note that keys starting with a dollar sign `$` has special meaning in
-MapTransform, so when you need keys in your data to actualy start with `$`, you
+Note that keys starting with a dollar sign `$` have special meaning in
+MapTransform, so when you need keys in your data to actually start with `$`, you
 need to escape it in your paths. E.g. `data[].\$type`. (Remember to
 double-escape in JavaScript and other contexts that require it.)
 
@@ -568,7 +573,7 @@ double-escape in JavaScript and other contexts that require it.)
 
 When a path points to an array, the entire array will be returned. Paths may
 also point to props on objects within arrays, and MapTransform will resolve this
-be mapping over the items in the array to its best effort. Getting `tags.id`
+by mapping over the items in the array to its best effort. Getting `tags.id`
 from the data above will return the array `['news', 'sports']`, as these are the
 `id` props from the object in the array found at `tags`.
 
@@ -622,7 +627,7 @@ transformations you may find yourself further down in the data, wanting values
 further up. This is where parent and root paths come in handy.
 
 In the example with the `content` path, you may access the `id` with the path
-`^.id`. The carret (`'^'`) means going one step up, and you can think of it in
+`^.id`. The caret (`'^'`) means going one step up, and you can think of it in
 much the same way as `../` in file paths on any computer. You may go up several
 levels with e.g. `^.^.^.prop` (not applicable to our example).
 
@@ -771,7 +776,7 @@ This is simply a matter of taste and of what's easiest in each case. The
 mutation object will usually be the best choice in cases where you describe a
 target object with several properties.
 
-For compatability, you may also use a `<` prefix on a get path, but there is
+For compatibility, you may also use a `<` prefix on a get path, but there is
 really no need to do that, other than for better readability in complex cases.
 `<data.items[].content` and `data.items[].content` means exactly the same.
 
@@ -791,7 +796,7 @@ is, like `{ $transform: 'ensureInteger' }`.
 The simple beauty of the `transform` operation, is that it will apply whatever
 transformer function (or simply "transformer") you give it, to the data at that
 point in the pipeline. It's up to you to write your own transformers – or use
-[the transformers that comes with MapTransform](#transformers).
+[the transformers that come with MapTransform](#transformers).
 
 You may define a transform operation as an operation object, referencing the
 transformer with an id. You provide the transformer functions themselves on the
@@ -815,7 +820,7 @@ const def = {
 
 const data = {
   statistics: {
-    view: '18',
+    views: '18',
     // ...
   },
 }
@@ -878,15 +883,13 @@ for more.
 An example:
 
 ```javascript
-const maxLength = (props: Props) =>
-  (options: Options) =>
-    (data: unknown, state: State) => {
-      if (typeof data === 'string') {
-        return data.length <= props.length ? data : data.slice(0, length)
-      } else {
-        return data
-      }
-    }
+const maxLength = (props) => (options) => (data, state) => {
+  if (typeof data === 'string') {
+    return data.length <= props.length ? data : data.slice(0, props.length)
+  } else {
+    return data
+  }
+}
 ```
 
 Your transformer should handle getting something unexpected, as you can't really
@@ -899,7 +902,7 @@ transformer.
 Transformer functions should, as far as possible, be pure, i.e. they should not
 have any side effects. This means they should
 
-1. not alter the data their are given, and
+1. not alter the data they are given, and
 2. not rely on anything besides the function arguments (the data and
    [the state](#the-state-object))
 
@@ -913,6 +916,50 @@ That said, you should always search for ways to satisfy both principles. Instead
 of a `toAge` function, you could instead write a curried `yearsSince` function,
 that would accept the current date (or any date) as the first argument. This
 would be a truly pure function.
+
+When your transformer accepts a path as one of its props, use `pathGetter()` or
+`pathSetter()` to get or set with it. Both take a
+[dot notation path](#dot-notation-paths) and return a function that you call
+with the data and the state. `pathGetter()` will always get and `pathSetter()`
+will always set, regardless of the direction we are transforming in.
+
+```javascript
+import { pathGetter } from 'map-transform'
+
+const isLongerThan = ({ path, length }) => {
+  const getFn = pathGetter(path)
+  return () => (data, state) => {
+    const value = getFn(data, state)
+    return typeof value === 'string' && value.length > length
+  }
+}
+
+// May be used like this:
+// { $filter: 'isLongerThan', path: 'title', length: 10 }
+```
+
+When your transformer accepts a full pipeline, use `defToDataMapper()`. It takes
+a pipeline definition and the `options` object given to your transformer, and
+returns a function that you call with the data and the state:
+
+```javascript
+import { defToDataMapper } from 'map-transform/definitionHelpers.js'
+
+const countFrom =
+  ({ pipeline }) =>
+  (options) => {
+    const getFn = defToDataMapper(pipeline, options)
+    return async (data, state) => {
+      const value = await getFn(data, state)
+      return Array.isArray(value) ? value.length : 0
+    }
+  }
+```
+
+`map-transform/definitionHelpers.js` also has the functions `isPath()`,
+`isPipeline()`, `isTransformObject()`, `isOperation()`, and
+`isTransformDefinition()`, for checking what kind of definition you have been
+given. Note that these helpers are deprecated and will be removed in v2.0.
 
 Transformers may be asynchronous, i.e. return a promise.
 
@@ -932,7 +979,7 @@ what data to filter out. The operation may be specified in one of two ways:
 
 2. The "new" way is to set a pipeline on `$filter`. This pipeline will then be
    run just like the transformer in the first case, and the value it returns
-   will be forced to a boolean. Not the you may not provide a path string as a
+   will be forced to a boolean. Note that you may not provide a path string as a
    pipeline here, as that would be treated as the "traditional" approach with a
    transformer id. Instead you will have to wrap a path in an array, to make it
    clear that it's a pipeline, like `['path.to.wherever']`.
@@ -948,16 +995,16 @@ An example with a transformer id:
 ```javascript
 import mapTransform from 'map-transform'
 
-const onlyActives = () =>  () => (data) => data.active
+const onlyActives = () => () => (data) => data.active
 const options = { transformers: { onlyActives } }
 const def = [
-  'members[]'
+  'members[]',
   {
     $iterate: true,
     name: 'name',
-    active: 'hasPayed'
+    active: 'hasPayed',
   },
-  { $filter: 'onlyActives', not: true }
+  { $filter: 'onlyActives', not: true },
 ]
 ```
 
@@ -966,16 +1013,16 @@ An example with a pipeline:
 ```javascript
 import mapTransform from 'map-transform'
 
-const onlyActives = () =>  () => (data) => data.active
+const onlyActives = () => () => (data) => data.active
 const options = { transformers: { onlyActives } }
 const def = [
-  'members[]'
+  'members[]',
   {
     $iterate: true,
     name: 'name',
-    active: 'hasPayed'
+    active: 'hasPayed',
   },
-  { $filter: ['item', {$transform:'onlyActives'}, {$transform: 'not'}] }
+  { $filter: [{ $transform: 'onlyActives' }, { $transform: 'not' }] },
 ]
 ```
 
@@ -986,9 +1033,9 @@ the returned mapper function with any data to discover the mistake.
 Set `$direction: 'fwd'` or `$direction: 'rev'` on the object, to have it filter
 in only one direction.
 
-You may use [the transformers that comes with MapTransform](#transformers) or
-see [the documentation on transformer functions](#transformer-functions) for
-more on how to write your own transformer functions.
+You may use [the transformers that come with MapTransform](#transformers) or see
+[the documentation on transformer functions](#transformer-functions) for more on
+how to write your own transformer functions.
 
 #### `if` operation
 
@@ -1003,16 +1050,16 @@ Example:
 import mapTransform from 'map-transform'
 
 const def = [
-  'members'
+  'members',
   {
     name: 'name',
-    active: 'hasPayed'
+    active: 'hasPayed',
   },
   {
     $if: 'active', // A simple path pipeline that will get the value of `active`
     then: '>active[]',
-    else: '>inactive[]'
-  }
+    else: '>inactive[]',
+  },
 ]
 ```
 
@@ -1063,7 +1110,7 @@ We think of these building blocks as pipelines with one step, even when they are
 used without an array.
 
 When a pipeline id is unknown or missing, `mapTransform()` will throw. This
-happens when calling `mapTransform()` with the defintion, and you don't need to
+happens when calling `mapTransform()` with the definition, and you don't need to
 call the returned mapper function to discover the error.
 
 Example:
@@ -1091,7 +1138,7 @@ const def = [
 const data = {
   heading: 'Entry 1',
   statistics: {
-    view: '18',
+    views: '18',
   },
 }
 
@@ -1106,8 +1153,8 @@ Note that the implementation of the two transformer functions is omitted from
 this example.
 
 To apply the pipeline to each item in an array, set `$iterate: true` on the
-`apply` operation object. You may also set `$direction: 'fwd'` or $direction:
-'rev'` to have it apply in one direction only.
+`apply` operation object. You may also set `$direction: 'fwd'` or
+`$direction: 'rev'` to have it apply in one direction only.
 
 #### `alt` operation
 
@@ -1142,7 +1189,7 @@ const def = {
 
 The implementation of the transformer functions is not included.
 
-When `alt` is run in reverse, the alternative pipelines are run in the oposite
+When `alt` is run in reverse, the alternative pipelines are run in the opposite
 order, with the last being run first. The first pipeline is always run, though,
 as it is common practice to let the first be a get path that acts like a set
 path in reverse. This may be confusing, but will usually just be naturally when
@@ -1159,8 +1206,8 @@ To apply the `alt` operation to each item in an array, set `$iterate: true` on
 the operation object. You may also set `$direction: 'fwd'` or
 `$direction: 'rev'` to limit it to one direction only.
 
-There's a special case of the `alt` operation for backward compability, that may
-be removed in MapTransform v2.0. With only one pipeline, the operation will
+There's a special case of the `alt` operation for backward compatibility, that
+may be removed in MapTransform v2.0. With only one pipeline, the operation will
 first check if the current value is `undefined`. If it is, it will run the one
 pipeline and return its value. If it's not, nothing happens. This is different
 from the multi-pipeline behavior, where the first is always run and the rest is
@@ -1246,7 +1293,7 @@ When you define these operations in JSON and need to set `undefined`, use
 #### `concat` operation
 
 The `concat` operation will flatten the result of every pipeline it is given
-into one array. A pipeline that does not return an array will simple have its
+into one array. A pipeline that does not return an array will simply have its
 return value appended to the final array. Even when there's only one pipeline,
 its value will be forced to an array. `undefined` will be filtered away from the
 returned array.
@@ -1289,8 +1336,8 @@ forward, and vice versa. See the description of
 `lookup` will take the value in the pipeline and replace it with the first
 object in a given array that matches it. The array comes from whatever the path
 given on the `$lookup` property points to, and the value in the pipeline is
-compare a value on each of the items in the array, given by the path on the
-`path` prop. The first item where the value in the pipline and the value on the
+compared to a value on each of the items in the array, given by the path on the
+`path` prop. The first item where the value in the pipeline and the value on the
 item matches, will be returned.
 
 ```javascript
@@ -1313,7 +1360,7 @@ const mappedData = await mapper(data)
 //   { id: 'user3', name: 'User 3' }
 // ]
 
-mapper(mappedData, { rev: true })
+await mapper(mappedData, { rev: true })
 // --> { content: { meta: { authors: ['user1', 'user3'] } } }
 ```
 
@@ -1512,9 +1559,9 @@ const def1 = [
 ]
 ```
 
-Actually, youcan also drop the `path` if you just want to compare the value in
+Actually, you can also drop the `path` if you just want to compare the value in
 the pipeline with the `match` value, but it's more common to filter objects by
-one of it's properties.
+one of its properties.
 
 If you need to match the value at the path with another value in the data, you
 may use `matchPath` instead of `match`. This will be a dot notation path,
@@ -1530,7 +1577,7 @@ The default is to check whether the values resulting from `path` and `match` or
 `'<'`, `'<='`, `in`, or `exists`. `in` requires equality to at least one of the
 elements in an array, and `exists` requires any value besides `undefined`.
 
-Dates are compared using their milliseconds since epoc (1970-01-01) numeric
+Dates are compared using their milliseconds since epoch (1970-01-01) numeric
 values.
 
 If the `path` points to an array, compare returns `true` if any of the items in
@@ -1551,7 +1598,7 @@ Given an object in the pipeline, the `explode` transformer will return an array
 with one object for each property in this object, with a `key` property for the
 property key, and a `value` property for the value.
 
-When given an array, the `explode` transformer will return on object for every
+When given an array, the `explode` transformer will return an object for every
 item in the array, with a `key` property set to the index number in the array
 and a `value` property to the item value.
 
@@ -1661,8 +1708,8 @@ When there are more than one matches, the first one is applied.
 The wildcard value `*` will match any value, and is applied if there is no other
 match in the dictionary. When the returned value is `*`, the original data value
 is used instead. This is useful when you only want to map a few values, and keep
-everything else. Add a `['*', '*']` tupple at the end, and it will match
-anything that is not already matched, and return it untouched.
+everything else. Add a `['*', '*']` tuple at the end, and it will match anything
+that is not already matched, and return it untouched.
 
 The `map` transformer only supports primitive values, so when trying to map an
 object, you will get the value given by the wildcard in the dictionary, or
@@ -1675,7 +1722,7 @@ To map to or from `undefined` with a dictionary defined in JSON, use the value
 You may provide the dictionary directly on the `dictionary` prop, but the most
 common way to use this transformer, is to provide an id to the `dictionary`
 prop, that references a dictionary in the `dictionaries` options given to
-´mapTransform()`. Here's an example of that:
+`mapTransform()`. Here's an example of that:
 
 ```javascript
 import mapTransform from 'map-transform'
@@ -1701,7 +1748,7 @@ were going forward, or the other way around. The default value is `false`.
 #### `merge` transformer
 
 The `merge` transformer accepts a pipeline or an array of pipelines in `path`,
-and the objects or array of objects these pipline(s) return will be merge into
+and the objects or array of objects these pipeline(s) return will be merged into
 one object. Merging happens from left to right, so the props of the last object
 will have priority. However, `undefined` values will never overwrite another
 value.
@@ -1774,9 +1821,13 @@ In this example `nameIsUserName` will be `true` if `fullName` is `undefined`,
 `null`, or empty string (`''`). `isFreemium` will be `true` if `payingCustomer`
 is `false`.
 
-When filtering with operation objects, there's no way of using this transformer
-toghether with another transformer (yet), but with the `compare` transformer,
-you can do it like this:
+The transformer may also get the value from a path or a pipeline given in
+`path`, and there is a shorthand for this, so
+`{ $transform: 'not', path: 'payingCustomer' }` may be written as
+`{ $not: 'payingCustomer' }`.
+
+When filtering, you may use `not` as the last step in a filter pipeline. With
+the `compare` transformer, you may also do it like this:
 
 ```javascript
 const def = [
@@ -1904,7 +1955,7 @@ Mutation objects allow one value in the source data to be used for several
 properties on the target object, but to do this in reverse, you have to use a
 special syntax where you suffix the keys with a slash and a number. The reason
 for this, is that you would otherwise get several equal keys, which is not
-supported in neighter JavaScript nor JSON.
+supported in either JavaScript or JSON.
 
 For example:
 
@@ -1962,7 +2013,7 @@ used in a non-flipped transformation object. The only exceptions from this, are
 [the `lookup` operation](#lookup-operation), which will all behave as if we were
 in forward mode, when we're really in reverse in a flipped transform object.
 
-This flipped defintion:
+This flipped definition:
 
 ```javascript
 const def = {
@@ -1984,8 +2035,8 @@ const def = {
 const def = {
   key: 'id',
   headline: ['attributes.title', { $transform: 'threeLetters' }],
-  unknown: ['attributes.age']
-  'none/1': ['relationships.author': { $value: 'johnf' }]
+  unknown: ['attributes.age'],
+  'none/1': ['relationships.author', { $value: 'johnf' }],
 }
 ```
 
@@ -2036,25 +2087,25 @@ const def2 = {
   name: { $alt: ['fullname', { $value: 'Anonymous' }] },
 }
 
-const mapper1 = await mapTransform(def1)
-const mapper2 = await mapTransform(def2)
+const mapper1 = mapTransform(def1)
+const mapper2 = mapTransform(def2)
 
-mapper1({ customerNo: 'cust4' })
+await mapper1({ customerNo: 'cust4' })
 // --> { id: 'cust4', name: 'Anonymous' }
-mapper1({ customerNo: 'cust4' }, { noDefaults: true }) // We may set this flag on the initial state
+await mapper1({ customerNo: 'cust4' }, { noDefaults: true }) // We may set this flag on the initial state
 // --> { id: 'cust4' }
 
-mapper2({ customerNo: 'cust4' })
+await mapper2({ customerNo: 'cust4' })
 // --> { id: 'cust4' }
-mapper2({ customerNo: 'cust5', fullname: 'Alex Troy' })
+await mapper2({ customerNo: 'cust5', fullname: 'Alex Troy' })
 // --> { id: 'cust5', name: 'Alex Troy' }
 
 // This also applies in reverse mapping
-mapper1({ id: 'cust4' }, { rev: true })
+await mapper1({ id: 'cust4' }, { rev: true })
 // -> { customerNo: 'cust4', fullname: 'Anonymous' }
-mapper1({ id: 'cust4' }, { rev: true, noDefaults: true })
+await mapper1({ id: 'cust4' }, { rev: true, noDefaults: true })
 // -> { customerNo: 'cust4' }
-mapper2({ id: 'cust4' }, { rev: true })
+await mapper2({ id: 'cust4' }, { rev: true })
 // -> { customerNo: 'cust4' }
 ```
 
@@ -2118,7 +2169,7 @@ written for.
 
 There's probably only one real challenge in turning a transformation definition
 into JSON: `undefined`. JSON has no way of specifying `undefined` other than
-omiting properties that would have had `undefined` as a value. So when we for
+omitting properties that would have had `undefined` as a value. So when we for
 example need to specify that a value should be mapped to `undefined`, or we
 would like to specifically set a value to `undefined` with
 `{ $value: undefined }`, JSON has no real solution.
@@ -2161,7 +2212,7 @@ supported, and `mapTransform()` will throw when it finds one in a definition.
 Operation objects are the only way of defining operations. This doesn't change
 what you can do with MapTransform, it only simplifies the implementation and
 makes it faster and more memory efficient. It also follows the ideal in
-MapTransform that any pipeline or transform definition should be expressable in
+MapTransform that any pipeline or transform definition should be expressible in
 pure JSON (but see [the note on JSON](#defining-transformations-with-json)).
 
 Transformers may only be asynchronous when you run the transformation with
@@ -2169,6 +2220,24 @@ Transformers may only be asynchronous when you run the transformation with
 transformer returns a promise, MapTransform will throw, telling you the id of
 the offending transformer. This also applies to transformers used by other
 operations, like `filter`.
+
+`map-transform/next` also exports `pathGetter()` and `pathSetter()`, the `State`
+class, and the transformers that come with MapTransform as `syncTransformers`
+and `asyncTransformers`. The definition helpers are not available. A transformer
+that accepts a pipeline, may instead call `mapTransformSync()` or
+`mapTransformAsync()` with the pipeline and the `options` object it is given.
+
+The types for `map-transform/next` are exported from
+`map-transform/typesNext.js`:
+
+```typescript
+import type {
+  TransformDefinition,
+  Options,
+  Transformer,
+  AsyncTransformer,
+} from 'map-transform/typesNext.js'
+```
 
 The following behaviours also differ from the default API, on purpose:
 
@@ -2244,7 +2313,7 @@ Every operation function may be replaced by an operation object or a path:
 | `lookdown({ arrayPath, propPath })` | `{ $lookdown: arrayPath, path: propPath }`           |
 
 The operation functions are imported from `map-transform`. The transformers that
-comes with MapTransform, are available on the `transformers` export, to be used
+come with MapTransform are available on the `transformers` export, to be used
 with `transform()` and `filter()`:
 
 ```javascript
@@ -2284,7 +2353,7 @@ await mapTransform(def)(data)
 ```
 
 `transform()` also accepts a second transformer (`transformFnRev`), that will be
-used when [reverse mapping](#reverse-mapping). If you only supplies one
+used when [reverse mapping](#reverse-mapping). If you only supply one
 transformer, it will be used in both directions. You may supply `null` for
 either of these, to make it uni-directional, but it might be clearer to use
 `fwd` or `rev` operations for this.
@@ -2467,7 +2536,7 @@ const def = {
 
 Note that the `order` pipeline in the example above could also have been written
 as `['index', transform(increment(), decrement())]`, as the transform operation
-supports seperate forward and reverse functions, when it is given two functions.
+supports separate forward and reverse functions, when it is given two functions.
 You may have a similar syntax with
 [the `divide` operation](#dividefwdpipeline-revpipeline), and it's usually just
 a matter of what you think is clearer.
@@ -2507,7 +2576,7 @@ The `root` operation is equivalent to a `^^` path. See
 [parent and root paths](#parent-and-root-paths).
 
 When you pass a pipeline to the root operation, the pipeline will be applied to
-the data that was original passed to the pipeline – before any operations where
+the data that was originally passed to the pipeline – before any operations were
 applied to it. The result of a root pipeline will still be inserted in the
 pipeline at the point of the `root` operation, so this is not a way to alter
 data out of the pipeline.
@@ -2549,7 +2618,7 @@ value will be set to `undefined` regardless of what has happened before that
 point. Any `alt` operations etc. coming after the plug will still have an
 effect.
 
-This main use case for this is to clear the value going one way, with
+The main use case for this is to clear the value going one way, with
 `fwd(plug())` or `rev(plug())`. See
 [directional operations](#directional-operations) for how to do this with
 operation objects.
@@ -2574,14 +2643,14 @@ Here, `arrayPath` is the same as the path/pipeline given to `$lookup`, and
 MapTransform is written completely in TypeScript, even though most examples in
 this documentation are in JavaScript for simplicity and readability.
 
-All relevent types are exposed at `map-transform/types.js`, and may be imported
+All relevant types are exposed at `map-transform/types.js`, and may be imported
 into your project like so:
 
-```javascript
+```typescript
 import type { Transformer } from 'map-transform/types.js'
 ```
 
-The most usefull types will probably be `Transformer`, that you should use when
+The most useful types will probably be `Transformer`, that you should use when
 writing your own transformer, and `TransformDefinition`, that types the full
 definition format of MapTransform.
 
@@ -2589,7 +2658,7 @@ Data given to and returned from MapTransform is typed as `unknown`, as we can't
 know what it will be, and to signal that it should be typed by the user. We
 would have loved to provide a typed return value based on the definition given
 to `mapTransform`, but that is a task we have not been able to prioritize yet,
-and frankly we're not sure if it is at all possible. If you have the stomack for
+and frankly we're not sure if it is at all possible. If you have the stomach for
 this, please create an issue with an outline of how you would do this. :)
 
 ## Running the tests

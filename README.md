@@ -24,9 +24,12 @@ Some highlighted features:
 <!-- prettier-ignore -->
 > [!NOTE]
 > We're preparing for v2 of MapTransform and have a parallel
-> [`next` version](#the-next-version). It is not stable yet, so use at your own
-> risk. Also see [Writing MapTransform Pipelines](./WRITING_PIPELINES.md) for a
-> guide to writing pipelines in the next approach.
+> [`next` version](#the-next-version). It is not stable yet and will have
+> breaking changes, so use at your own risk. The biggest change is that
+> [operation functions](#operation-functions) are removed, so that operation
+> objects are the only way of defining operations. Also see
+> [Writing MapTransform Pipelines](./WRITING_PIPELINES.md) for a guide to
+> writing pipelines in the next approach.
 
 ## Getting started
 
@@ -190,14 +193,6 @@ pass the same options object each time. Calls with the same options object share
 prepared pipelines automatically, so a pipeline is only prepared once. Changing
 pipeline definitions on the options object after it has been used is not
 supported.
-
-<!-- prettier-ignore -->
-> [!NOTE]
-> We are preparing for an upcoming v2.0, which will include breaking changes.
-> The biggest change is that [operation functions](#operation-functions) are
-> removed, so that operation objects are the only way of defining operations.
-> You can already start using the v2.0 implementation, see
-> [the `next` version](#the-next-version).
 
 ### The mutation object
 

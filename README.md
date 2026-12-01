@@ -26,12 +26,10 @@ Some highlighted features:
 ### Prerequisits
 
 Requires node v14, but note that we are not actively testing older versions than
-v18.19 anymore. We recommend using node v22 or v24.
+v18.19 anymore. We recommend using node v22 or newer.
 
-We're working towards a v2.0 of `map-transform`, that will drop support for
-older node versions, among other breaking changes. We expect to still support
-node versions from v20, but might also drop anything below v22, depending on the
-state of the node world at the time we release our v2.0.
+`map-transform/next` requires node v22 or newer. This will also be the lowest
+supported version for the upcoming v2.0 of `map-transform`.
 
 > [!NOTE] This package is native [ESM](https://nodejs.org/api/esm.html). See
 > this guide on how to
@@ -92,11 +90,11 @@ const source2 = await mapper(target, { rev: true })
 //   data: [
 //     {
 //       content: {
-//         name: 'An interesting piece'
-//       },
-//       meta: {
-//         author: 'fredj',
-//         date: 1533750490952
+//         name: 'An interesting piece',
+//         meta: {
+//           author: 'fredj',
+//           date: 1533750490952
+//         }
 //       }
 //     },
 //   ]
@@ -160,20 +158,22 @@ await mapTransform(def, options)(source)
 
 ... and so on.
 
-You may also provide MapTransform with a target that the transformation will be
-applied to. Continuing from the previous example:
+You may also provide MapTransform with a target object, that
+[set paths](#setting-on-a-path) will set their values on:
 
 ```javascript
+const def = ['data[0].content.name', '>title']
 const target = { id: '12345', title: 'Default title' }
 
-await mapTransform(def)(source, { target }) // We're reusing `def` from the previous example
+await mapTransform(def)(source, { target })
 // --> {
 //   id: '12345',
-//   title: 'An interesting piece',
-//   author: 'fredj',
-//   date: '2018-08-08T17:48:10.952Z'
+//   title: 'An interesting piece'
 // }
 ```
+
+> [!NOTE] A mutation object always creates a new object, so the target is only
+> used when a path sets on it. This might change in v2.0.
 
 Finally, if you're using the same `options` across several `mapTransform` calls,
 pass the same options object each time. Calls with the same options object share
@@ -198,12 +198,12 @@ mixing both on the same options object will prepare each pipeline twice.
 >
 > This change also follows the ideal in MapTransform that any pipeline or
 > transform definition should be expressable in pure JSON (but see
-> [the note on JSON](#a-note-on-json)).
+> [the note on JSON](#defining-transformations-with-json)).
 >
 > You can already start using the upcoming v2.0 implementation by using
-> `import { mapTransformSync, mapTransformAsync } from 'map-transform'`. As the
-> exported names imply, there is a synchronious and an asynchronious version.
-> Note that these function have some breaking changes and are not to be
+> `import { mapTransformSync, mapTransformAsync } from 'map-transform/next'`. As
+> the exported names imply, there is a synchronious and an asynchronious
+> version. Note that these function have some breaking changes and are not to be
 > considered stable until the 2.0 version.
 >
 > We have also rewritten this README to focus on object notations first, and the
@@ -301,7 +301,7 @@ const def = {
 ```
 
 A key will set whatever is returned by the pipeline (see
-[next section](#values-on-the-transform-object)), whether it is a string, a
+[next section](#values-on-the-mutation-object)), whether it is a string, a
 boolean, an array, etc. If you want to ensure that you always get an array, you
 can suffix the key with `[]`. Any value that is not an array will be wrapped in
 one.
@@ -558,8 +558,8 @@ defined – or back again.
 
 You define a pipeline as an array where each item is a step, like a
 [dot notation path](#dot-notation-paths), a
-[mutation object](#the-mutation-object), or an
-[operation object](#operation-objects) of some kind.
+[mutation object](#the-mutation-object), or an [operation object](#operations)
+of some kind.
 
 If the pipeline holds only one step, you may skip the array, as a handy
 shortcut. This is why we sometimes use the phrase "pipeline" to include anything
@@ -597,7 +597,7 @@ operation, the entire array will be set on a path, etc. This also means that a
 mutation object will be applied to the entire array if nothing else is
 specified. In the example above, we have set `$iterate: true` on the mutation
 object, to signal that we want the mutation to be applied to each item of any
-array. See also [the `iterate` operation](#iteratepipeline-operation) for more.
+array. See also [the `iterate` operation](#iterate-operation) for more.
 
 > [!NOTE] In the next version, mutation objects will iterate by default, so to
 > get the behavior described as default for mutation objects above, you will
@@ -919,7 +919,7 @@ given to the transformer function. Any property on a transform operation object
 that doesn't have any special meaning to MapTransform, will be passed on as
 properties to the transformer function.
 
-See [the documentation on transformer functions](#transformer-function) on how
+See [the documentation on transformer functions](#transformer-functions) on how
 to write these functions.
 
 If you provide `$transform` with an unknown transformer id, `mapTransform()`
@@ -937,7 +937,7 @@ There are a few useful shorthands for the operation objects, like
 `{ $transform: 'value', value: 'The value' }`. These are noted under the
 relevant transformers.
 
-To create your own shorthands, provide a `transformOperation` function in the
+To create your own shorthands, provide a `modifyOperationObject` function in the
 `options` object passed to `mapTransform`. This function receives an operation
 object and may modify it to another operation object. In fact, mutation objects
 (objects that are not operation objects) are also passed through this function,
@@ -1111,8 +1111,8 @@ Set `$direction: 'fwd'` or `$direction: 'rev'` on the object, to have it filter
 in only one direction.
 
 You may use [the transformers that comes with MapTransform](#transformers) or
-see [the documentation on transformer functions](#transformer-function) for more
-on how to write your own transformer functions.
+see [the documentation on transformer functions](#transformer-functions) for
+more on how to write your own transformer functions.
 
 As an alternative to filter operation objects, you may call the `filter`
 operation function, but remember that this option will go away in v2.0.
@@ -1351,8 +1351,8 @@ order, with the last being run first. The first pipeline is always run, though,
 as it is common practice to let the first be a `get` that acts like a `set` in
 reverse. This may be confusing, but will usually just be naturally when you
 don't think too much about it. See
-[the `get` and `set` operations](#getpath-and-setpath-operation) for more on how
-`get` works in reverse.
+[the `get` and `set` operations](#get-and-set-operations) for more on how `get`
+works in reverse.
 
 When the value is a non-value in reverse, the alternative pipelines are used to
 look for a default value, the same way as going forward. Only pipelines with
@@ -1557,8 +1557,9 @@ back to the zero-based index.
 Note that the `order` pipeline in the example above could also have been written
 as `['index', transform(increment, decrement)]`, as the transform operation
 supports seperate forward and reverse functions, when it is given two functions.
-You may have a similar syntax with [the `divide` operation](#divide-operation),
-and it's usually just a matter of what you think is clearer.
+You may have a similar syntax with
+[the `divide` operation](#dividefwdpipeline-revpipeline-operation), and it's
+usually just a matter of what you think is clearer.
 
 #### `divide(fwdPipeline, revPipeline)` operation
 
@@ -1664,9 +1665,6 @@ The `lookdown` operation works the same as `lookup` but in the opposite
 direction. See [the `lookup` operation](#lookup-operation) for more on how this
 works, just reverse the directions.
 
-Note that `lookdown` does not have an operation object notation, but `lookup`
-will honor the [flipped mode](#flipping-a-mutation-object).
-
 `lookdown` is available as an operation object with `$lookdown` and as the
 operation function `lookdown()`, but the latter will be removed in v2.0.
 
@@ -1679,10 +1677,10 @@ compare a value on each of the items in the array, given by the path on the
 `path` prop. The first item where the value in the pipline and the value on the
 item matches, will be returned.
 
-````javascript
+```javascript
 import mapTransform from 'map-transform'
 
-const def = ['content.meta.authors[]', { $lookup: '$users[]', path: 'id' }]
+const def = ['content.meta.authors[]', { $lookup: '^^.users[]', path: 'id' }]
 
 const data = {
   content: { meta: { authors: ['user1', 'user3'] } },
@@ -1700,7 +1698,8 @@ const mappedData = await mapper(data)
 // ]
 
 mapper(mappedData, { rev: true })
-// --> { content: { meta: { authors: ['user1', 'user3'] } } }```
+// --> { content: { meta: { authors: ['user1', 'user3'] } } }
+```
 
 Note that value on `$lookup` may be a full pipeline, not just a path. The value
 on `path` can only be a path.
@@ -1711,15 +1710,13 @@ unless that item _is_ an array).
 
 The path on `$lookup` refers to `arrayPath` and `path` refers to `propPath`.
 
-In reverse, the `path` will simply be used as a get path, getting the prop
-of the objects out of the objects, so to speak. (In the future, MapTransform
+In reverse, the `path` will simply be used as a get path, getting the prop of
+the objects out of the objects, so to speak. (In the future, MapTransform
 _might_ support setting the items back on the `arrayPath` in reverse.)
 
-> [!NOTE]
-> When `lookup` is called within a mutation object in
+> [!NOTE] When `lookup` is called within a mutation object in
 > [flipped mode](#flipping-a-mutation-object), it will behave in the opposite
 > way, looking up in reverse mode and just extracting `path` going forward.
-
 
 As an alternative, there's a `lookup` operation function, but this will be
 removed in v2.0:
@@ -1729,7 +1726,7 @@ const def = [
   'content.meta.authors[]',
   lookup({ arrayPath: '^^.users[]', propPath: 'id' }),
 ]
-````
+```
 
 Here, `arrayPath` is the same as the path/pipeline given to `$lookup`, and
 `propPath` is the same as the `path` on the operation object.
@@ -2118,7 +2115,7 @@ await mapTransform(def)(data)
 ```
 
 The `def` in this example is equivalent to the full form
-`{ content: { $transform: 'merge', merge: ['original', 'updated', 'final'] } }`.
+`{ content: { $transform: 'merge', path: ['original', 'updated', 'final'] } }`.
 
 #### `mergeRev` transformer
 
@@ -2126,9 +2123,9 @@ The `mergeRev` transformer has the opposite behavior of the `merge` transformer,
 in that it will do forward what `merge` does in reverse, and vice versa. See
 [the `merge` transformer](#merge-transformer) for more details.
 
-Note that there is no operation short-form for `mergeDev`, i.e. it has to be
+Note that there is no operation short-form for `mergeRev`, i.e. it has to be
 written in full like
-`{ $transform: 'mergeRev', merge: ['original', 'updated', 'final'] }`.
+`{ $transform: 'mergeRev', path: ['original', 'updated', 'final'] }`.
 
 #### `not` transformer
 
@@ -2228,7 +2225,7 @@ const def = {
 }
 
 await mapTransform(def)(data)
-// --> [{ id: 'ent1' }, { id: 'ent3' }, { id: 'ent5' }]
+// --> { data: [{ id: 'ent1' }, { id: 'ent3' }, { id: 'ent5' }] }
 ```
 
 > Editors note: What happens if the value is not an array?
@@ -2263,9 +2260,8 @@ object notation, that can be used instead of the `transformer` operation object.
 You will usually write the first example above like `{ $value: 'customer' }`.
 
 **Important:** The `value` transformer will not set anything when mapping when
-`state.noDefaults` is `true`. Use
-[the `fixed` transformer](#fixeddata-transformer) if this is not your wanted
-behavior.
+`state.noDefaults` is `true`. Use [the `fixed` transformer](#fixed-transformer)
+if this is not your wanted behavior.
 
 ### Reverse mapping
 
@@ -2371,7 +2367,7 @@ operations in a pipeline will also be reversed.
 **Important:** Flipping a transform object will not affect any operations that
 behaves differently depending on direction, and they will run as if they were
 used in a non-flipped transformation object. The only exceptions from this, are
-[the `get` and `set` operations](#get-and-set-operation) and
+[the `get` and `set` operations](#get-and-set-operations) and
 [the `lookup` operation](#lookup-operation), which will all behave as if we were
 in forward mode, when we're really in reverse in a flipped transform object.
 
@@ -2426,7 +2422,7 @@ values for these cases.
 But sometimes, you only want the data that is actually present in the source
 data, without defaults or properties set to `undefined`. You may accomplish this
 by setting `state.noDefaults` to true, either by setting it on the initial state
-given to `mapTransform()` or by setting the `$noDefaults` flag on a mutation
+given to the mapper function or by setting the `$noDefaults` flag on a mutation
 object (will set `noDefaults` on the state for everything happening within that
 mutation object).
 
@@ -2467,7 +2463,7 @@ mapper2({ customerNo: 'cust5', fullname: 'Alex Troy' })
 
 // This also applies in reverse mapping
 mapper1({ id: 'cust4' }, { rev: true })
-// -> { customerNo: 'cust4', name: 'Anonymous' }
+// -> { customerNo: 'cust4', fullname: 'Anonymous' }
 mapper1({ id: 'cust4' }, { rev: true, noDefaults: true })
 // -> { customerNo: 'cust4' }
 mapper2({ id: 'cust4' }, { rev: true })
@@ -2513,9 +2509,9 @@ versions, and should not be used in any custom transformers:
 - `target`: The target object at the current point. When setting on a path, the
   setting will happen on this target.
 
-Note that you may provide the `mapTransform()` function with an initial state
-object as its second argument. Only `rev`, `noDefaults`, and `target` will be
-passed on from the state object you provide.
+Note that you may provide the mapper function returned from `mapTransform()`
+with an initial state object as its second argument. Only `rev`, `noDefaults`,
+and `target` will be passed on from the state object you provide.
 
 ### Defining transformations with JSON
 
@@ -2555,11 +2551,11 @@ it into an actual date that way.
 MapTransform is written completely in TypeScript, even though most examples in
 this documentation are in JavaScript for simplicity and readability.
 
-All relevent types are exposed at `map-transform/types`, and may be imported
+All relevent types are exposed at `map-transform/types.js`, and may be imported
 into your project like so:
 
 ```javascript
-import type { Transformer } from 'map-transform/types'
+import type { Transformer } from 'map-transform/types.js'
 ```
 
 The most usefull types will probably be `Transformer`, that you should use when
@@ -2580,12 +2576,12 @@ The tests can be run with `npm test`.
 ## Contributing
 
 Please read
-[CONTRIBUTING](https://github.com/integreat-io/map-transform/blob/master/CONTRIBUTING.md)
+[CONTRIBUTING](https://github.com/integreat-io/map-transform/blob/main/CONTRIBUTING.md)
 for details on our code of conduct, and the process for submitting pull
 requests.
 
 ## License
 
 This project is licensed under the ISC License - see the
-[LICENSE](https://github.com/integreat-io/map-transform/blob/master/LICENSE)
-file for details.
+[LICENSE](https://github.com/integreat-io/map-transform/blob/main/LICENSE) file
+for details.

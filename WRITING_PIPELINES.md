@@ -533,13 +533,18 @@ mutation properties.
 
 ## Providing a Target
 
-You can provide an initial target object that gets merged with the
-transformation result:
+You can provide an initial target object that set paths will set their values
+on:
 
 ```js
+const mapper = mapTransform(['content.heading', '>title'])
 const target = { id: '12345', title: 'Default title' }
 mapper(sourceData, { target })
+// --> { id: '12345', title: 'The heading' }
 ```
+
+A mutation object always creates a new object, so the target is only used when a
+path sets on it. This might change in v2.0.
 
 ## Common Patterns
 

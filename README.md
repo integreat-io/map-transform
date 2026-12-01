@@ -30,8 +30,7 @@ agents. It describes [the `next` version](#the-next-version).
 
 ### Prerequisites
 
-Requires node v14, but note that we are not actively testing older versions than
-v18.19 anymore. We recommend using node v22 or newer.
+Requires node v18.19 or newer. We recommend using node v22 or newer.
 
 `map-transform/next` requires node v22 or newer. This will also be the lowest
 supported version for the upcoming v2.0 of `map-transform`.

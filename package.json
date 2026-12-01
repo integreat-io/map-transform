@@ -50,7 +50,7 @@
     "url": "git+https://github.com/integreat-io/map-transform.git"
   },
   "engines": {
-    "node": ">= 14"
+    "node": ">= 18.19"
   },
   "bugs": {
     "url": "https://github.com/integreat-io/map-transform/issues"

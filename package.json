@@ -32,6 +32,14 @@
       "types": "./dist/typesNext.d.ts"
     }
   },
+  "files": [
+    "dist",
+    "!dist/**/*.map",
+    "!dist/**/*.test.*",
+    "!dist/**/tests",
+    "!dist/**/performance",
+    "WRITING_PIPELINES.md"
+  ],
   "scripts": {
     "test": "node --import tsx --test --enable-source-maps --experimental-test-coverage --test-reporter node-test-reporter 'src/**/*.test.ts'",
     "test:legacy": "node --import tsx --no-deprecation --test --enable-source-maps src/*.test.ts src/**/*.test.ts",

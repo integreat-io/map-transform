@@ -6,6 +6,7 @@ import {
 } from './transformers/index.js'
 import State from './state.js'
 import { createInternalOptions } from './internalOptions.js'
+import { isObject } from './utils/is.js'
 import type { Transformer, AsyncTransformer } from './typesNext.js'
 import type { Mode } from './internalOptions.js'
 
@@ -19,6 +20,27 @@ export interface InitialState {
   noDefaults?: boolean
 }
 
+// Set paths write to the target, so we hand the pipeline a copy
+const cloneTarget = (target: unknown): unknown =>
+  Array.isArray(target)
+    ? target.map(cloneTarget)
+    : isObject(target)
+      ? Object.fromEntries(
+          Object.entries(target).map(([key, value]) => [
+            key,
+            cloneTarget(value),
+          ]),
+        )
+      : target
+
+const createState = (
+  state: Partial<State> | undefined,
+  stateProps: Partial<State>,
+) =>
+  state?.target
+    ? { ...state, ...stateProps, target: cloneTarget(state.target) }
+    : { ...state, ...stateProps }
+
 // Create a synchronous transform function. It will run the given prepared
 // the given state props added to the state object.
 function createTransformFunction(
@@ -26,7 +48,7 @@ function createTransformFunction(
   stateProps: Partial<State>,
 ) {
   return (value: unknown, state?: Partial<State>) =>
-    runPipeline(value, pipeline, { ...state, ...stateProps })
+    runPipeline(value, pipeline, createState(state, stateProps))
 }
 
 // Create an asynchronous transform function. It will run the given prepared
@@ -36,7 +58,7 @@ function createTransformFunctionAsync(
   stateProps: Partial<State>,
 ) {
   return async (value: unknown, state?: Partial<State>) =>
-    runPipelineAsync(value, pipeline, { ...state, ...stateProps })
+    runPipelineAsync(value, pipeline, createState(state, stateProps))
 }
 
 function preparePipelinesAndStateProps(

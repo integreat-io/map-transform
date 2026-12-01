@@ -297,6 +297,35 @@ test('should apply pipeline with a transformer that applies the pipeline under p
   assert.deepEqual(ret, expected)
 })
 
+test('should not change the target given to the mapper', () => {
+  const def = ['content.heading', '>attributes.title']
+  const data = { content: { heading: 'Heading 1' } }
+  const target = { id: 'ent1', attributes: { title: 'Default title' } }
+  const expected = { id: 'ent1', attributes: { title: 'Heading 1' } }
+  const expectedTarget = { id: 'ent1', attributes: { title: 'Default title' } }
+
+  const ret = mapTransformSync(def)(data, { target })
+
+  assert.deepEqual(ret, expected)
+  assert.deepEqual(target, expectedTarget)
+})
+
+test('should not change the items of an array target given to the mapper', () => {
+  const def = ['items[].heading', '>[].title']
+  const data = { items: [{ heading: 'Heading 1' }, { heading: 'Heading 2' }] }
+  const target = [{ id: 'ent1' }, { id: 'ent2' }]
+  const expected = [
+    { id: 'ent1', title: 'Heading 1' },
+    { id: 'ent2', title: 'Heading 2' },
+  ]
+  const expectedTarget = [{ id: 'ent1' }, { id: 'ent2' }]
+
+  const ret = mapTransformSync(def)(data, { target })
+
+  assert.deepEqual(ret, expected)
+  assert.deepEqual(target, expectedTarget)
+})
+
 // Tests -- async
 
 test('should create async mapper', async () => {
@@ -310,6 +339,19 @@ test('should create async mapper', async () => {
   const ret = await mapTransformAsync(def, options)(value, state)
 
   assert.deepEqual(ret, expected)
+})
+
+test('should not change the target given to the async mapper', async () => {
+  const def = ['content.heading', '>attributes.title']
+  const data = { content: { heading: 'Heading 1' } }
+  const target = { id: 'ent1', attributes: { title: 'Default title' } }
+  const expected = { id: 'ent1', attributes: { title: 'Heading 1' } }
+  const expectedTarget = { id: 'ent1', attributes: { title: 'Default title' } }
+
+  const ret = await mapTransformAsync(def)(data, { target })
+
+  assert.deepEqual(ret, expected)
+  assert.deepEqual(target, expectedTarget)
 })
 
 test('should export the async mapper as default', async () => {

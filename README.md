@@ -126,7 +126,7 @@ await mapTransform(def)(source)
 And if you want the actual date instead of the microseconds since the seventies:
 
 ```javascript
-import mapTransform, { transform } from 'map-transform'
+import mapTransform from 'map-transform'
 
 // ....
 
@@ -152,8 +152,8 @@ await mapTransform(def, options)(source)
 //   date: '2018-08-08T17:48:10.952Z'
 // }
 
-// You may also reverse this, as long as you write a reverse version of
-// `msToDate` and provide as a second argument to the `transform()` function.
+// You may also reverse this, as long as `msToDate` checks `state.rev` and turns
+// the date back into milliseconds when it is `true`.
 ```
 
 ... and so on.
@@ -181,61 +181,11 @@ prepared pipelines automatically, so a pipeline is only prepared once. Changing
 pipeline definitions on the options object after it has been used is not
 supported.
 
-`map-transform/next` works the same way. Like in the legacy API, the default
-export is async, and it is also exported as `mapTransformAsync()`, with
-`mapTransformSync()` as its sync counterpart. Note that `mapTransformSync()` and
-the async `mapTransformAsync()` cache their prepared pipelines separately, so
-mixing both on the same options object will prepare each pipeline twice.
-
-> [!NOTE] We are preparing for an upcoming 2.0 version, which will include
-> breaking changes.
->
-> The biggest change will be that we drop support for the approach where
-> operation functions can be used directly in the pipelines. Instead, the only
-> way of defining operations will be through the object notation (operation
-> objects). This doesn't change what you can do with `map-transform`, it only
-> simplifies the implementation and makes it faster and more memory efficient.
->
-> This change also follows the ideal in MapTransform that any pipeline or
-> transform definition should be expressable in pure JSON (but see
-> [the note on JSON](#defining-transformations-with-json)).
->
-> You can already start using the upcoming v2.0 implementation by using
-> `import { mapTransformSync, mapTransformAsync } from 'map-transform/next'`. As
-> the exported names imply, there is a synchronious and an asynchronious
-> version. Note that these function have some breaking changes and are not to be
-> considered stable until the 2.0 version.
->
-> We have also rewritten this README to focus on object notations first, and the
-> functional approach second. We have tried to mention what has changed in the
-> new `mapTransformSync` and `mapTransformAsync`, but there might still be gaps
-> in the documentation here.
-
-#### Deviations from v1 behaviour in `next`
-
-The following behaviours of `mapTransformSync` and `mapTransformAsync` differ
-from the default export, on purpose:
-
-- The root form without a dot after a single caret, `^path`, is removed. Write
-  `^^.path`.
-- `$alt` no longer changes the levels for parent paths after it. Before, a
-  `$alt` that found no value added a level, so the next step needed `^.^` to
-  reach the parent. After, the next step sees the same levels as before the
-  `$alt`, so `^` is enough.
-- Parent and root paths in reverse set on the parent or root level of the target
-  instead of on the current level. Before, `section: '^.^.meta.section'` inside
-  an iteration reversed to `items[].section`, and a root path in reverse set
-  nothing. After, the same definition sets `meta.section` on the object holding
-  `items`. When the parent level does not exist, the value is dropped.
-- Mutation objects iterate arrays by default, just like get paths map over
-  arrays. Before, you had to set `$iterate: true`, and without it the entire
-  array was passed to the mutation object, giving one object with an array of
-  values on every property. Set `$iterate: false` to get that behaviour back.
-- `$value` and `$fixed` no longer call a function value, but return the function
-  as is. Use a transformer for generated values.
-- The `value` and `fixed` transformers are removed, but
-  `{ $transform: 'value' }` and `{ $transform: 'fixed' }` still work as aliases
-  for `$value` and `$fixed`.
+> [!NOTE] We are preparing for an upcoming v2.0, which will include breaking
+> changes. The biggest change is that
+> [operation functions](#operation-functions) are removed, so that operation
+> objects are the only way of defining operations. You can already start using
+> the v2.0 implementation, see [the `next` version](#the-next-version).
 
 ### The mutation object
 
@@ -283,10 +233,6 @@ mutation object. If you don't, the entire array will be passed to the mutation
 object. This will in most cases have the (propably unwanted) effect of returning
 one object with an array of values on every property.
 
-> [!NOTE] In the next version, mutation objects iterate arrays by default, so
-> `$iterate: true` is not needed. Set `$iterate: false` to pass the entire array
-> to the mutation object instead.
-
 ```javascript
 const def = {
   $iterate: true,
@@ -326,10 +272,6 @@ A bonus of using the `[]` suffix, is that when key has another mutation object
 as its value, this mutation object will be iterated by default (no need to set
 the `$iterate` property). This does not happen to pipelines, paths, or
 operations.
-
-> [!NOTE] This changes slightly in the next version, as mutation objects iterate
-> by default. A key with the `[]` suffix will still be iterated, but not because
-> of that suffix.
 
 #### Values on the mutation object
 
@@ -522,18 +464,6 @@ const def = {
 }
 ```
 
-> [!NOTE] In the next version, you may put `$modify` on both sides of a prop to
-> modify in both directions. `$modify: '$modify'` modifies the pipeline value
-> both going forward and in reverse, and `$modify: 'response.$modify'` does the
-> same with the object at `response`:
->
-> ```javascript
-> const def = {
->   $modify: 'response.$modify',
->   data: 'response.data.deeply.placed.items',
-> }
-> ```
-
 ### Transform pipelines
 
 The idea of the transform pipeline, or "pipeline" for short, is that you
@@ -573,8 +503,6 @@ of ids pulled from an array of section objects), and finally filter away all
 items with no values in the `sections` prop.
 
 ```javascript
-import { transform, filter } from 'map-transform'
-
 const def = [
   'data.items[]',
   {
@@ -598,10 +526,6 @@ mutation object will be applied to the entire array if nothing else is
 specified. In the example above, we have set `$iterate: true` on the mutation
 object, to signal that we want the mutation to be applied to each item of any
 array. See also [the `iterate` operation](#iterate-operation) for more.
-
-> [!NOTE] In the next version, mutation objects will iterate by default, so to
-> get the behavior described as default for mutation objects above, you will
-> have to set `$iterate: false`.
 
 > Editors note: We should think through how we use the word "pipeline", as it is
 > sometimes ment to refer to an array of operations that a value may be
@@ -869,7 +793,9 @@ cases.
 
 ### Operations
 
-Operations may be used as steps in a transform pipeline.
+Operations may be used as steps in a transform pipeline. You define an operation
+with an operation object, where a key prefixed with `$` tells what operation it
+is, like `{ $transform: 'ensureInteger' }`.
 
 #### `transform` operation
 
@@ -933,9 +859,9 @@ array. You may also set `$direction: 'fwd'` or `$direction: 'rev'` to have it
 transform in one direction only.
 
 There are a few useful shorthands for the operation objects, like
-`{ $value: 'The value' }` instead of
-`{ $transform: 'value', value: 'The value' }`. These are noted under the
-relevant transformers.
+`{ $merge: ['original', 'updated'] }` instead of
+`{ $transform: 'merge', path: ['original', 'updated'] }`. These are noted under
+the relevant transformers.
 
 To create your own shorthands, provide a `modifyOperationObject` function in the
 `options` object passed to `mapTransform`. This function receives an operation
@@ -943,36 +869,6 @@ object and may modify it to another operation object. In fact, mutation objects
 (objects that are not operation objects) are also passed through this function,
 so you may also use it to modify mutation objects. Make sure to return a valid
 object here, though, or you will kill your pipeline.
-
-As an alternative to transform operation objects, you may call the `transform`
-operation function, but remember that this option will go away in v2.0.
-
-```javascript
-import mapTransform, { transform } from 'map-transform'
-
-const ensureInteger = () => (data) => Number.parseInt(data, 10) || 0
-const def = {
-  count: ['statistics.views', transform(ensureInteger)],
-}
-
-const data = {
-  statistics: {
-    view: '18',
-    // ...
-  },
-}
-
-await mapTransform(def)(data)
-// --> {
-//   count: 18
-// }
-```
-
-`transform()` also accepts a second transformer (`transformFnRev`), that will be
-used when [reverse mapping](#reverse-mapping). If you only supplies one
-transformer, it will be used in both directions. You may supply `null` for
-either of these, to make it uni-directional, but it might be clearer to use
-`fwd` or `rev` operations for this.
 
 ##### Transformer functions
 
@@ -1029,16 +925,7 @@ of a `toAge` function, you could instead write a curried `yearsSince` function,
 that would accept the current date (or any date) as the first argument. This
 would be a truly pure function.
 
-> [!NOTE] When you provide a transform function directly to a transform
-> operation, MapTransform will not provide any property object, so you should
-> call the outer function yourself with any relevant props. This option will be
-> removed in v2.0, but is still available to the regular MapTransform function.
-
-Transformers may be asynchronous, but only when you run the transformation with
-`mapTransformAsync`. When you run it with `mapTransformSync` and a transformer
-returns a promise, MapTransform will throw, telling you the id of the offending
-transformer. This also applies to transformers used by other operations, like
-`filter`.
+Transformers may be asynchronous, i.e. return a promise.
 
 #### `filter` operation
 
@@ -1114,29 +1001,6 @@ You may use [the transformers that comes with MapTransform](#transformers) or
 see [the documentation on transformer functions](#transformer-functions) for
 more on how to write your own transformer functions.
 
-As an alternative to filter operation objects, you may call the `filter`
-operation function, but remember that this option will go away in v2.0.
-
-Example of using the filter operation function:
-
-```javascript
-import mapTransform, { filter } from 'map-transform'
-
-const onlyActives = () => () => (data) => data.active
-const def = [
-  'members'
-  {
-    name: 'name',
-    active: 'hasPayed'
-  },
-  filter(onlyActives())
-]
-```
-
-The filter operation function only accepts one argument, which is applied in
-both directions through the pipeline. You'll have to use `fwd` or `rev`
-operations to make it uni-directional.
-
 #### `if` operation
 
 The `if` operation accepts a condition pipeline, and if the result is "truthy",
@@ -1173,35 +1037,10 @@ pass on the current value in the pipeline. This means you can do
 `{ $if: <condition>, then: <pipeline> }` to only specify what happens in the
 truthy case.
 
-As an alternative to the `if` operation object, you may call the `ifelse`
-operation function, but remember that this option will go away in v2.0.
-
-`ifelse()` accepts three arguments; the condition pipeline, the then pipeline,
-and the else pipeline.
-
-Example:
-
-```javascript
-import mapTransform, { ifelse } from 'map-transform'
-
-const onlyActives = () => () => (data) => data.active
-const def = [
-  'members'
-  {
-    name: 'name',
-    active: 'hasPayed'
-  },
-  ifelse(onlyActives(), set('active[]'), set('inactive[]'))
-]
-```
-
 #### `iterate` operation
 
 For mutation objects, you may set `$iterate: true` to apply the mutation to each
 item in an array.
-
-> [!NOTE] In the next version, mutation objects do this by default, and
-> `$iterate: false` turns it off.
 
 When you need to iterate a pipeline or an operation that is not a mutation
 object or an operation that supports the `$iterate` flag direction, you may wrap
@@ -1216,24 +1055,6 @@ item is an object with the original value on a `content` prop. Note that this
 could have also been accomplished by the `>content[]` path, so this is often a
 matter of taste or convenience, and it's a fallback for any case where there is
 not a valid alternative.
-
-There is also an operation function that will do this, the `iterate` operation
-function, but remember that this option will go away in v2.0. Wrap any pipeline
-(or other operation function) in this function, and the pipeline will be apply
-to each item in an array.
-
-In this example, each value in the array returned by `statistics[].views` will
-be transformed with the `ensureInteger` transformer, even though the transformer
-itself does not support arrays:
-
-```javascript
-import mapTransform, { iterate } from 'map-transform'
-
-const ensureInteger = () => () => (data) => Number.parseInt(data, 10) || 0
-const def = {
-  counts: ['statistics[].views', iterate(transform(ensureInteger()))],
-}
-```
 
 #### `apply` operation
 
@@ -1260,7 +1081,7 @@ call the returned mapper function to discover the error.
 Example:
 
 ```javascript
-import mapTransform, { apply, transform } from 'map-transform'
+import mapTransform from 'map-transform'
 
 const options = {
   pipelines: {
@@ -1300,19 +1121,6 @@ To apply the pipeline to each item in an array, set `$iterate: true` on the
 `apply` operation object. You may also set `$direction: 'fwd'` or $direction:
 'rev'` to have it apply in one direction only.
 
-As an alternative to the `apply` operation object, you may call the `apply`
-operation function, but remember that this option will go away in v2.0.
-
-```javascript
-const def = [
-  {
-    title: 'heading',
-    count: 'statistics.views',
-  },
-  apply('cast_entry'),
-]
-```
-
 #### `alt` operation
 
 The `alt` operation will apply the given pipelines in turn until it gets a
@@ -1348,11 +1156,10 @@ The implementation of the transformer functions is not included.
 
 When `alt` is run in reverse, the alternative pipelines are run in the oposite
 order, with the last being run first. The first pipeline is always run, though,
-as it is common practice to let the first be a `get` that acts like a `set` in
-reverse. This may be confusing, but will usually just be naturally when you
-don't think too much about it. See
-[the `get` and `set` operations](#get-and-set-operations) for more on how `get`
-works in reverse.
+as it is common practice to let the first be a get path that acts like a set
+path in reverse. This may be confusing, but will usually just be naturally when
+you don't think too much about it. See [setting on a path](#setting-on-a-path)
+for more on how a get path works in reverse.
 
 When the value is a non-value in reverse, the alternative pipelines are used to
 look for a default value, the same way as going forward. Only pipelines with
@@ -1370,20 +1177,6 @@ first check if the current value is `undefined`. If it is, it will run the one
 pipeline and return its value. If it's not, nothing happens. This is different
 from the multi-pipeline behavior, where the first is always run and the rest is
 only run if the previous returns `undefined`.
-
-As an alternative to the `alt` operation object, you may call the `alt`
-operation function, but remember that this option will go away in v2.0.
-
-```javascript
-const def = {
-  id: 'data.id',
-  name: alt('data.name', transform(value('Anonymous'))),
-  updatedAt: [
-    alt('data.updateDate', 'data.createDate', transform(currentDate)),
-    transform(formatDate),
-  ],
-}
-```
 
 #### `array` operation
 
@@ -1414,7 +1207,53 @@ to recreating the original data.
 To reverse the direction, so that we create an array in reverse mode, set
 `$flip: true` on the operation object.
 
-There is no related operation function.
+#### `value` and `fixed` operations
+
+The `value` operation will insert the value you give it in the pipeline, in
+place of any data that is already present at that point. The value may be an
+object, a string, a number, a boolean, `null`, or `undefined` – or an array of
+any of these.
+
+This could be useful for:
+
+- Setting a value on a property, that is not found in the source data
+- Providing a default value to [the `alt` operation](#alt-operation)
+
+Example of both:
+
+```javascript
+const def = {
+  id: 'data.customerNo',
+  type: { $value: 'customer' },
+  name: { $alt: ['data.name', { $value: 'Anonymous' }] },
+}
+```
+
+**Important:** The `value` operation will not set anything when
+`state.noDefaults` is `true`. See
+[mapping without defaults](#mapping-without-defaults) for more on this.
+
+The `fixed` operation does the same as the `value` operation, except that its
+value will be set even when `state.noDefaults` is `true`. Use `value` for
+default values, and `fixed` for values that should be set no matter what. It is
+defined through the `fixed` transformer:
+
+```javascript
+const def = {
+  id: 'data.customerNo',
+  type: { $transform: 'fixed', value: 'customer' },
+}
+```
+
+In [the `next` version](#the-next-version), this may also be written as
+`{ $fixed: 'customer' }`.
+
+The `value` operation may be written in the same long form, as
+`{ $transform: 'value', value: 'customer' }`.
+
+When you define these operations in JSON and need to set `undefined`, use
+`'**undefined**'` as the value. See
+[defining transformations with JSON](#defining-transformations-with-json).
 
 #### `concat` operation
 
@@ -1448,18 +1287,6 @@ const def = {
 }
 ```
 
-As an alternative to the `concat` operation object, you may call the `concat`
-operation function, but remember that this option will go away in v2.0.
-
-```javascript
-import { concat } from 'map-transform'
-
-const def = {
-  id: 'data.id',
-  users: concat('data.users', 'data.admins'),
-}
-```
-
 #### `concatRev` operation
 
 The `concatRev` operation is the exact opposite of the `concat` operation,
@@ -1468,205 +1295,6 @@ forward, and vice versa. See the description of
 [the `concat` operation](#concat-operation) for more details.
 
 `concatRev` is available as an operation object with `$concatRev`.
-
-#### `merge` operation
-
-`merge` will run all given pipelines and deep merge their results. Conflicts are
-resolved by prioritizing results from the rightmost of the conflicting
-pipelines.
-
-This is only available as an operation function, and will be removed in
-MapTransform v2.0.
-
-> Editors note: We need examples here.
-
-#### `modify` operation
-
-In a mutation object, you may use `$modify: true` to modify the object in the
-pipeline instead of replacing it. See
-[the $modify section](#modifying-an-object-instead-of-replacing-it) for more on
-this.
-
-There is a `modify` operation function that does the same.
-
-Example:
-
-```javascript
-import { modify } from 'map-transform'
-
-const def = modify({
-  data: 'data.deeply.placed.items',
-})
-```
-
-`def34` will in effect set the values placed at a deep path on the `data` prop.
-Giving this an object like:
-
-```javascript
-const response = {
-  status: 'ok',
-  data: { deeply: { placed: { items: [{ id: 'ent1' }] } } },
-}
-```
-
-... will result in:
-
-```javascript
-const response = {
-  status: 'ok',
-  data: [{ id: 'ent1' }],
-}
-```
-
-Had we ran this without the `modify` operation, the returned object would only
-have the `data` prop, as no props from the source data will be set in the target
-data, unless they are "picked up" by dot notation paths.
-
-#### `fwd` and `rev` operations
-
-With operation and mutation objects, you may specify that the operation should
-only be run in one direction by setting the `$direction` prop to `fwd` or `rev`.
-This is mentioned in the description of the operations this makes sense for, and
-you should also take a look at the description of
-[how to set aliases for the directions](#directional-mutation-objects).
-
-There aren operation functions for this as well, but these will be removed in
-MapTransform v2.0. If you want an operation to only apply in one direction, you
-need to wrap it in a `fwd` or `rev` operation. The `fwd` operation will only
-apply its pipeline when we're going forward, i.e. mapping in the normal
-direction, and its pipeline will be skipped when we're mapping in reverse. The
-`rev` operation will only apply its pipeline when we're mapping in reverse.
-
-The value in the pipeline will be untouched when we are encountering an
-operation that is not intended for the direction we are currently going in.
-
-```javascript
-import { fwd, rev, transform } from 'map-transform'
-const increment = () => () => (data) => data + 1
-const decrement = () => () => (data) => data - 1
-
-const def12 = {
-  order: ['index', fwd(transform(increment())), rev(transform(decrement()))],
-}
-```
-
-In the example above, we increment a zero-based index in the source data to get
-a one-based order prop. When reverse mapping, we decrement the order prop to get
-back to the zero-based index.
-
-Note that the `order` pipeline in the example above could also have been written
-as `['index', transform(increment, decrement)]`, as the transform operation
-supports seperate forward and reverse functions, when it is given two functions.
-You may have a similar syntax with
-[the `divide` operation](#dividefwdpipeline-revpipeline-operation), and it's
-usually just a matter of what you think is clearer.
-
-#### `divide(fwdPipeline, revPipeline)` operation
-
-`divide` is `fwd` and `rev` operations combined, where the first argument is a
-pipeline to use when going forward and the second when going in reverse.
-
-See [`fwd` and `rev`](#fwd-and-rev-operations) for more details.
-
-This will be removed in MapTransform v2.0
-
-#### `get` and `set` operations
-
-A simple path will get a value from the data, and a path with a `>` prefix will
-[set a value on the path](#setting-on-a-path).
-
-There are operation functions for this too, but they will be removed in v2.0.
-
-Both the `get` and `set` operations accepts a dot notation path to act on. The
-get operation will pull the data at the path from the data currently in the
-pipeline, and replace the value in the pipeline with it. The set operation will
-take whatever's in the pipeline and set it on the given path at a new object.
-
-One reason they come as a pair, is that they will switch roles for reverse
-mapping. Their names might make this a bit confusing, but in reverse, the `get`
-operation will set and the `set` operation will get.
-
-```javascript
-import { get, set } from 'map-transform'
-
-const def = [get('data.items[].content'), set('content[]')]
-```
-
-In the example above, the `get` operation will return an array of whatever is in
-the `content` prop at each item in the `data.items[]` array. The set operation
-will then create a new object with the array from the pipeline on the `content`
-prop. Reverse map this end result, and you'll get what you started with, as the
-`get` and `set` operations switch roles.
-
-#### `root` operation
-
-The `root` operation is equivalent to a `^^` path, and will be removed in v2.0.
-
-When you pass a pipeline to the root operation, the pipeline will be applied to
-the data that was original passed to the pipeline – before any operations where
-applied to it. The result of a root pipeline will still be inserted in the
-pipeline at the point of the `root` operation, so this is not a way to alter
-data out of the pipeline.
-
-Let's look at an example:
-
-```javascript
-import mapTransform, { root } from 'map-transform'
-
-const def = [
-  'articles[]',
-  {
-    id: 'id',
-    title: 'headline',
-    section: root('meta.section'),
-  },
-]
-
-const data = {
-  articles: [{ id: '1', headline: 'An article' } /* ... */],
-  meta: { section: 'news' },
-}
-
-await mapTransform(def15)(data)
-// --> [
-//   { id: '1', title: 'An article', section: 'news' }
-//   /* ... */
-// ]
-```
-
-As you see, every item in the `articles[]` array, will be mapped with the
-`section` property from the `meta` object. This would not be available to the
-items without the root operation.
-
-#### `plug` operation
-
-The `plug` operation simply clears the value in the pipeline - it plugs it. The
-value will be set to `undefined` regardless of what has happened before that
-point. Any `alt` operations etc. coming after the plug will still have an
-effect.
-
-This main use case for this is to clear the value going one way. E.g. if you
-need a value when you map in reverse, but don't want it going forward, plug it
-with `fwd(plug())`. You will also need it in a pipeline where the only operation
-is uni-directional (i.e. using `fwd` or `rev`). An empty pipeline (which is what
-a uni-directional pipeline will be in the other direction), will return the data
-you give it, which is usually not what you want in these cases. The solution is
-to plug it in the other direction.
-
-You could have accomplished the same with `transform(value(undefined))`, but
-this will not work when `state.noDefaults` is `true`. `plug` will do its trick
-in all cases.
-
-The `plug` operation will be removed in v2.0.
-
-#### `lookdown` operation
-
-The `lookdown` operation works the same as `lookup` but in the opposite
-direction. See [the `lookup` operation](#lookup-operation) for more on how this
-works, just reverse the directions.
-
-`lookdown` is available as an operation object with `$lookdown` and as the
-operation function `lookdown()`, but the latter will be removed in v2.0.
 
 #### `lookup` operation
 
@@ -1708,28 +1336,55 @@ You may also set `matchSeveral: true` to get all matches as an array – not onl
 the first. Default is `false`, and will get the matching item (not an array,
 unless that item _is_ an array).
 
-The path on `$lookup` refers to `arrayPath` and `path` refers to `propPath`.
-
 In reverse, the `path` will simply be used as a get path, getting the prop of
 the objects out of the objects, so to speak. (In the future, MapTransform
-_might_ support setting the items back on the `arrayPath` in reverse.)
+_might_ support setting the items back on the array in reverse.)
 
 > [!NOTE] When `lookup` is called within a mutation object in
 > [flipped mode](#flipping-a-mutation-object), it will behave in the opposite
 > way, looking up in reverse mode and just extracting `path` going forward.
 
-As an alternative, there's a `lookup` operation function, but this will be
-removed in v2.0:
+#### `lookdown` operation
+
+The `lookdown` operation works the same as `lookup` but in the opposite
+direction. See [the `lookup` operation](#lookup-operation) for more on how this
+works, just reverse the directions.
+
+`lookdown` is defined as an operation object with `$lookdown`.
+
+#### Directional operations
+
+Operation objects may be set to only run in one direction, by setting the
+`$direction` prop to `fwd` or `rev`. This is mentioned in the description of the
+operations this makes sense for, and you should also take a look at the
+description of
+[how to set aliases for the directions](#directional-mutation-objects).
+
+The value in the pipeline will be untouched when we are encountering an
+operation that is not intended for the direction we are currently going in.
 
 ```javascript
-const def = [
-  'content.meta.authors[]',
-  lookup({ arrayPath: '^^.users[]', propPath: 'id' }),
-]
+const def = {
+  order: [
+    'index',
+    { $transform: 'increment', $direction: 'fwd' },
+    { $transform: 'decrement', $direction: 'rev' },
+  ],
+}
 ```
 
-Here, `arrayPath` is the same as the path/pipeline given to `$lookup`, and
-`propPath` is the same as the `path` on the operation object.
+In the example above, we increment a zero-based index in the source data to get
+a one-based order prop. When reverse mapping, we decrement the order prop to get
+back to the zero-based index. (The implementation of the two transformers is not
+included.)
+
+To clear the value in the pipeline in one direction, use a `value` operation
+with `undefined`. E.g. if you need a value when you map in reverse, but don't
+want it going forward, end the pipeline with
+`{ $value: undefined, $direction: 'fwd' }`. You will also need this in a
+pipeline where the only operation is uni-directional. Such a pipeline will be
+empty in the other direction, and an empty pipeline returns the data you give
+it, which is usually not what you want in these cases.
 
 ### Transformers
 
@@ -1936,22 +1591,6 @@ await mapTransform(def)(data)
 //     ]
 ```
 
-#### `fixed` transformer
-
-The data given to the fixed transformer, will be inserted in the pipeline,
-replacing any data that is already there. The data may be an object, a string, a
-number, a boolean, `null`, or `undefined – or an array of any of these.
-
-This is almost the same behavior as
-[the `value` transformer](#value-transformer), which is more commonly used,
-except that the value set with `fixed` will be included even when
-`state.noDefaults` is `true`. Use `value` for default values, and `fixed` for
-values that should be set no matter what.
-
-Like the `value` transformer, `fixed` has its own short-hand operation object
-notation, so `{ $transform: 'fixed', value: 'customer' }` may be written
-`{ $fixed: 'customer' }`.
-
 #### `flatten` transformer
 
 Will flatten an array in the pipeline. The default is to flatten one layer deep,
@@ -2093,8 +1732,7 @@ There's a short-cut operation object for this transformer, so it may be used
 like this:
 
 ```javascript
-import mapTransform, { transform, transformers } from 'map-transform'
-const { merge } = transformers
+import mapTransform from 'map-transform'
 
 const data = {
   original: { id: 'ent1', title: 'Entry 1', text: null },
@@ -2182,8 +1820,7 @@ As we cannot bring back the removed props when mapping in reverse, this
 transformer will pass on the object data as is in reverse.
 
 ```javascript
-import { transform, transformers } from 'map-transform'
-const { project } = transformers
+import mapTransform from 'map-transform'
 
 const def = { $transform: 'project', include: ['id', 'name'] }
 
@@ -2213,8 +1850,7 @@ pipeline.
 Example:
 
 ```javascript
-import mapTransform, { transform, transformers } from 'map-transform'
-const { sort } = transformers
+import mapTransform from 'map-transform'
 
 const data = {
   items: [{ id: 'ent5' }, { id: 'ent1' }, { id: 'ent3' }],
@@ -2229,39 +1865,6 @@ await mapTransform(def)(data)
 ```
 
 > Editors note: What happens if the value is not an array?
-
-#### `value` transformer
-
-The data given to the `value` transformer, will be inserted in the pipeline in
-place of any data that is already present at that point. The data may be an
-object, a string, a number, a boolean, `null`, or `undefined` – or an array of
-any of these.
-
-This could be useful for:
-
-- Setting a value on a property, that is not found in the source data
-- Providing a default value to [the `alt` operation](#alt-operation)
-
-Example of both:
-
-```javascript
-import { alt, transform, transformers } from 'map-transform'
-const { value } = transformers
-
-const def10 = {
-  id: 'data.customerNo',
-  type: { $transform: 'value', value: 'customer' },
-  name: alt('data.name', { $transform: 'value', value: 'Anonymous' },
-}
-```
-
-As the `value` transformer is very common, it has its own short-hand operation
-object notation, that can be used instead of the `transformer` operation object.
-You will usually write the first example above like `{ $value: 'customer' }`.
-
-**Important:** The `value` transformer will not set anything when mapping when
-`state.noDefaults` is `true`. Use [the `fixed` transformer](#fixed-transformer)
-if this is not your wanted behavior.
 
 ### Reverse mapping
 
@@ -2367,7 +1970,7 @@ operations in a pipeline will also be reversed.
 **Important:** Flipping a transform object will not affect any operations that
 behaves differently depending on direction, and they will run as if they were
 used in a non-flipped transformation object. The only exceptions from this, are
-[the `get` and `set` operations](#get-and-set-operations) and
+[get and set paths](#setting-on-a-path) and
 [the `lookup` operation](#lookup-operation), which will all behave as if we were
 in forward mode, when we're really in reverse in a flipped transform object.
 
@@ -2409,9 +2012,6 @@ have a path at the beginning of all pipelines if you plan to reverse transform �
 and the same goes for flipped transform objects if you want to forward
 transform.
 
-(Editor's note: Does the slashed path work in the new `mapTransformSync` and
-`mapTransformAsync`?)
-
 ### Mapping without defaults
 
 MapTransform will try its best to map the data to the shape you want, and will
@@ -2426,9 +2026,9 @@ given to the mapper function or by setting the `$noDefaults` flag on a mutation
 object (will set `noDefaults` on the state for everything happening within that
 mutation object).
 
-When `noDefaults` is `true`, the `value` transformer will always return
-`undefined`. The `fixed` transformer, however, will still return its value. This
-is by design.
+When `noDefaults` is `true`, the `value` operation will not set its value. The
+`fixed` operation, however, will still set its value. This is by design. See
+[the `value` and `fixed` operations](#value-and-fixed-operations).
 
 See [the note on undefined and null](#a-note-on-undefined-and-null) for more on
 how to have more values (like `null`) be treated as a non-value (i.e. the same
@@ -2519,15 +2119,16 @@ The definition format of MapTransform is well suited for JSON, which may be
 useful when storing the definitions in a database, transferring it over http(s),
 etc.
 
-We are now favoring operation object notations, and the "old" operation
-functions will be removed in MapTransform v2.0, in line with the goal of being
-able to express all definitions as JSON-friendly objects. With a set of commonly
-shared transformers passed to `mapTransform()` on the `options` object, storing
-and sharing definitions over JSON is quite trivial. This is how we use
-MapTransform in [Integreat](https://github.com/integreat-io/integreat), which it
-was initially written for.
+We are now favoring operation object notations, and the "old"
+[operation functions](#operation-functions) will be removed in MapTransform
+v2.0, in line with the goal of being able to express all definitions as
+JSON-friendly objects. With a set of commonly shared transformers passed to
+`mapTransform()` on the `options` object, storing and sharing definitions over
+JSON is quite trivial. This is how we use MapTransform in
+[Integreat](https://github.com/integreat-io/integreat), which it was initially
+written for.
 
-There's probably only one real challenge in turning a transformation defition
+There's probably only one real challenge in turning a transformation definition
 into JSON: `undefined`. JSON has no way of specifying `undefined` other than
 omiting properties that would have had `undefined` as a value. So when we for
 example need to specify that a value should be mapped to `undefined`, or we
@@ -2545,6 +2146,436 @@ Another type of JavaScript value that is not natively supported in JSON, is the
 `Date` object. A convention is to specify dates in the ISO8601 format
 ("2023-03-07T07:03:17Z") or as a UNIX timestamp, and use a transformer to turn
 it into an actual date that way.
+
+### The `next` version
+
+The implementation for the upcoming v2.0 of MapTransform is available at
+`map-transform/next`:
+
+```javascript
+import mapTransform, {
+  mapTransformSync,
+  mapTransformAsync,
+} from 'map-transform/next'
+```
+
+It works the same way as the default API. The default export is async, and it is
+also exported as `mapTransformAsync()`, with `mapTransformSync()` as its sync
+counterpart. Note that `mapTransformSync()` and `mapTransformAsync()` cache
+their prepared pipelines separately, so mixing both on the same options object
+will prepare each pipeline twice.
+
+Note that these functions have some breaking changes and are not to be
+considered stable until v2.0.
+
+The biggest change is that [operation functions](#operation-functions) are not
+supported, and `mapTransform()` will throw when it finds one in a definition.
+Operation objects are the only way of defining operations. This doesn't change
+what you can do with MapTransform, it only simplifies the implementation and
+makes it faster and more memory efficient. It also follows the ideal in
+MapTransform that any pipeline or transform definition should be expressable in
+pure JSON (but see [the note on JSON](#defining-transformations-with-json)).
+
+Transformers may only be asynchronous when you run the transformation with
+`mapTransformAsync()`. When you run it with `mapTransformSync()` and a
+transformer returns a promise, MapTransform will throw, telling you the id of
+the offending transformer. This also applies to transformers used by other
+operations, like `filter`.
+
+The following behaviours also differ from the default API, on purpose:
+
+- The root form without a dot after a single caret, `^path`, is removed. Write
+  `^^.path`.
+- `$alt` no longer changes the levels for parent paths after it. Before, a
+  `$alt` that found no value added a level, so the next step needed `^.^` to
+  reach the parent. After, the next step sees the same levels as before the
+  `$alt`, so `^` is enough.
+- Parent and root paths in reverse set on the parent or root level of the target
+  instead of on the current level. Before, `section: '^.^.meta.section'` inside
+  an iteration reversed to `items[].section`, and a root path in reverse set
+  nothing. After, the same definition sets `meta.section` on the object holding
+  `items`. When the parent level does not exist, the value is dropped.
+- Mutation objects iterate arrays by default, just like get paths map over
+  arrays. Before, you had to set `$iterate: true`, and without it the entire
+  array was passed to the mutation object, giving one object with an array of
+  values on every property. Set `$iterate: false` to get that behaviour back. A
+  mutation object on a key with the `[]` suffix is still iterated, but not
+  because of the suffix.
+- `$modify` may be put on both sides of a prop to modify in both directions.
+  `$modify: '$modify'` modifies the pipeline value both going forward and in
+  reverse, and `$modify: 'response.$modify'` does the same with the object at
+  `response`:
+
+  ```javascript
+  const def = {
+    $modify: 'response.$modify',
+    data: 'response.data.deeply.placed.items',
+  }
+  ```
+
+- `{ $fixed: 'customer' }` is a shorthand for a
+  [`fixed` operation](#value-and-fixed-operations).
+- `$value` and `$fixed` no longer call a function value, but return the function
+  as is. Use a transformer for generated values.
+- The `value` and `fixed` transformers are removed, but
+  `{ $transform: 'value' }` and `{ $transform: 'fixed' }` still work as aliases
+  for `$value` and `$fixed`.
+
+### Operation functions
+
+Operations may also be defined by calling operation functions directly in a
+pipeline, instead of using operation objects. This approach is deprecated and
+will be removed in v2.0, and it is not supported in
+[the `next` version](#the-next-version).
+
+Every operation function may be replaced by an operation object or a path:
+
+| Operation function                  | Replace with                                         |
+| ----------------------------------- | ---------------------------------------------------- |
+| `transform(fn, revFn)`              | `{ $transform: 'id' }`                               |
+| `filter(fn)`                        | `{ $filter: 'id' }`                                  |
+| `ifelse(condition, then, else)`     | `{ $if: condition, then, else }`                     |
+| `iterate(pipeline)`                 | `{ $iterate: pipeline }`                             |
+| `apply(id)`                         | `{ $apply: 'id' }`                                   |
+| `alt(...pipelines)`                 | `{ $alt: [...pipelines] }`                           |
+| `concat(...pipelines)`              | `{ $concat: [...pipelines] }`                        |
+| `concatRev(...pipelines)`           | `{ $concatRev: [...pipelines] }`                     |
+| `merge(...pipelines)`               | `{ $merge: [...pipelines] }` (merges top level only) |
+| `modify(mutationObject)`            | `$modify: true` on the mutation object               |
+| `fwd(pipeline)`, `rev(pipeline)`    | `$direction: 'fwd'` or `$direction: 'rev'`           |
+| `divide(fwdPipeline, revPipeline)`  | `$direction` on each of the two                      |
+| `get(path)`                         | `'path'`                                             |
+| `set(path)`                         | `'>path'`                                            |
+| `root(path)`                        | `'^^.path'`                                          |
+| `plug()`                            | `{ $value: undefined }`                              |
+| `lookup({ arrayPath, propPath })`   | `{ $lookup: arrayPath, path: propPath }`             |
+| `lookdown({ arrayPath, propPath })` | `{ $lookdown: arrayPath, path: propPath }`           |
+
+The operation functions are imported from `map-transform`. The transformers that
+comes with MapTransform, are available on the `transformers` export, to be used
+with `transform()` and `filter()`:
+
+```javascript
+import mapTransform, { alt, transform, transformers } from 'map-transform'
+const { value } = transformers
+
+const def = {
+  id: 'data.customerNo',
+  name: alt('data.name', transform(value('Anonymous'))),
+}
+```
+
+#### `transform(transformFn, transformFnRev)`
+
+Applies the given transformer function to the data in the pipeline. See
+[the `transform` operation](#transform-operation).
+
+```javascript
+import mapTransform, { transform } from 'map-transform'
+
+const ensureInteger = () => (data) => Number.parseInt(data, 10) || 0
+const def = {
+  count: ['statistics.views', transform(ensureInteger)],
+}
+
+const data = {
+  statistics: {
+    views: '18',
+    // ...
+  },
+}
+
+await mapTransform(def)(data)
+// --> {
+//   count: 18
+// }
+```
+
+`transform()` also accepts a second transformer (`transformFnRev`), that will be
+used when [reverse mapping](#reverse-mapping). If you only supplies one
+transformer, it will be used in both directions. You may supply `null` for
+either of these, to make it uni-directional, but it might be clearer to use
+`fwd` or `rev` operations for this.
+
+When you provide a transformer function directly to `transform()`, MapTransform
+will not provide any property object, so you should call the outer function of
+[the transformer](#transformer-functions) yourself with any relevant props.
+
+#### `filter(transformFn)`
+
+Filters the data in the pipeline with the given transformer function. See
+[the `filter` operation](#filter-operation).
+
+```javascript
+import mapTransform, { filter } from 'map-transform'
+
+const onlyActives = () => () => (data) => data.active
+const def = [
+  'members',
+  {
+    name: 'name',
+    active: 'hasPayed',
+  },
+  filter(onlyActives()),
+]
+```
+
+The filter operation function only accepts one argument, which is applied in
+both directions through the pipeline. You'll have to use `fwd` or `rev`
+operations to make it uni-directional.
+
+#### `ifelse(conditionPipeline, thenPipeline, elsePipeline)`
+
+Runs the then pipeline when the condition pipeline returns something truthy, and
+the else pipeline when it doesn't. See [the `if` operation](#if-operation).
+
+```javascript
+import mapTransform, { ifelse, set } from 'map-transform'
+
+const onlyActives = () => () => (data) => data.active
+const def = [
+  'members',
+  {
+    name: 'name',
+    active: 'hasPayed',
+  },
+  ifelse(onlyActives(), set('active[]'), set('inactive[]')),
+]
+```
+
+#### `iterate(pipeline)`
+
+Wrap any pipeline (or other operation function) in this function, and the
+pipeline will be applied to each item in an array. See
+[the `iterate` operation](#iterate-operation).
+
+In this example, each value in the array returned by `statistics[].views` will
+be transformed with the `ensureInteger` transformer, even though the transformer
+itself does not support arrays:
+
+```javascript
+import mapTransform, { iterate, transform } from 'map-transform'
+
+const ensureInteger = () => () => (data) => Number.parseInt(data, 10) || 0
+const def = {
+  counts: ['statistics[].views', iterate(transform(ensureInteger()))],
+}
+```
+
+#### `apply(pipelineId)`
+
+Applies the pipeline with the given id from `options.pipelines`. See
+[the `apply` operation](#apply-operation).
+
+```javascript
+const def = [
+  {
+    title: 'heading',
+    count: 'statistics.views',
+  },
+  apply('cast_entry'),
+]
+```
+
+#### `alt(...pipelines)`
+
+Applies the given pipelines in turn until it gets a value. See
+[the `alt` operation](#alt-operation).
+
+```javascript
+const def = {
+  id: 'data.id',
+  name: alt('data.name', transform(value('Anonymous'))),
+  updatedAt: [
+    alt('data.updateDate', 'data.createDate', transform(currentDate)),
+    transform(formatDate),
+  ],
+}
+```
+
+#### `concat(...pipelines)` and `concatRev(...pipelines)`
+
+Flattens the result of every pipeline into one array. See
+[the `concat` operation](#concat-operation).
+
+```javascript
+import { concat } from 'map-transform'
+
+const def = {
+  id: 'data.id',
+  users: concat('data.users', 'data.admins'),
+}
+```
+
+#### `merge(...pipelines)`
+
+`merge` will run all given pipelines and deep merge their results. Conflicts are
+resolved by prioritizing results from the rightmost of the conflicting
+pipelines.
+
+Note that [the `merge` transformer](#merge-transformer) only merges the top
+level of the objects.
+
+#### `modify(mutationObject)`
+
+Modifies the object in the pipeline instead of replacing it, the same way as
+`$modify: true` on a mutation object. See
+[the $modify section](#modifying-an-object-instead-of-replacing-it) for more on
+this.
+
+```javascript
+import { modify } from 'map-transform'
+
+const def = modify({
+  data: 'data.deeply.placed.items',
+})
+```
+
+`def` will in effect set the values placed at a deep path on the `data` prop.
+Giving this an object like:
+
+```javascript
+const response = {
+  status: 'ok',
+  data: { deeply: { placed: { items: [{ id: 'ent1' }] } } },
+}
+```
+
+... will result in:
+
+```javascript
+const response = {
+  status: 'ok',
+  data: [{ id: 'ent1' }],
+}
+```
+
+Had we ran this without the `modify` operation, the returned object would only
+have the `data` prop, as no props from the source data will be set in the target
+data, unless they are "picked up" by dot notation paths.
+
+#### `fwd(pipeline)` and `rev(pipeline)`
+
+If you want an operation to only apply in one direction, you need to wrap it in
+a `fwd` or `rev` operation. The `fwd` operation will only apply its pipeline
+when we're going forward, i.e. mapping in the normal direction, and its pipeline
+will be skipped when we're mapping in reverse. The `rev` operation will only
+apply its pipeline when we're mapping in reverse. See
+[directional operations](#directional-operations).
+
+```javascript
+import { fwd, rev, transform } from 'map-transform'
+const increment = () => () => (data) => data + 1
+const decrement = () => () => (data) => data - 1
+
+const def = {
+  order: ['index', fwd(transform(increment())), rev(transform(decrement()))],
+}
+```
+
+Note that the `order` pipeline in the example above could also have been written
+as `['index', transform(increment(), decrement())]`, as the transform operation
+supports seperate forward and reverse functions, when it is given two functions.
+You may have a similar syntax with
+[the `divide` operation](#dividefwdpipeline-revpipeline), and it's usually just
+a matter of what you think is clearer.
+
+#### `divide(fwdPipeline, revPipeline)`
+
+`divide` is `fwd` and `rev` operations combined, where the first argument is a
+pipeline to use when going forward and the second when going in reverse.
+
+#### `get(path)` and `set(path)`
+
+Both the `get` and `set` operations accepts a dot notation path to act on. The
+get operation will pull the data at the path from the data currently in the
+pipeline, and replace the value in the pipeline with it. The set operation will
+take whatever's in the pipeline and set it on the given path at a new object.
+They do the same as a path and [a path with a `>` prefix](#setting-on-a-path).
+
+One reason they come as a pair, is that they will switch roles for reverse
+mapping. Their names might make this a bit confusing, but in reverse, the `get`
+operation will set and the `set` operation will get.
+
+```javascript
+import { get, set } from 'map-transform'
+
+const def = [get('data.items[].content'), set('content[]')]
+```
+
+In the example above, the `get` operation will return an array of whatever is in
+the `content` prop at each item in the `data.items[]` array. The set operation
+will then create a new object with the array from the pipeline on the `content`
+prop. Reverse map this end result, and you'll get what you started with, as the
+`get` and `set` operations switch roles.
+
+#### `root(pipeline)`
+
+The `root` operation is equivalent to a `^^` path. See
+[parent and root paths](#parent-and-root-paths).
+
+When you pass a pipeline to the root operation, the pipeline will be applied to
+the data that was original passed to the pipeline – before any operations where
+applied to it. The result of a root pipeline will still be inserted in the
+pipeline at the point of the `root` operation, so this is not a way to alter
+data out of the pipeline.
+
+Let's look at an example:
+
+```javascript
+import mapTransform, { root } from 'map-transform'
+
+const def = [
+  'articles[]',
+  {
+    id: 'id',
+    title: 'headline',
+    section: root('meta.section'),
+  },
+]
+
+const data = {
+  articles: [{ id: '1', headline: 'An article' } /* ... */],
+  meta: { section: 'news' },
+}
+
+await mapTransform(def)(data)
+// --> [
+//   { id: '1', title: 'An article', section: 'news' }
+//   /* ... */
+// ]
+```
+
+As you see, every item in the `articles[]` array, will be mapped with the
+`section` property from the `meta` object. This would not be available to the
+items without the root operation.
+
+#### `plug()`
+
+The `plug` operation simply clears the value in the pipeline - it plugs it. The
+value will be set to `undefined` regardless of what has happened before that
+point. Any `alt` operations etc. coming after the plug will still have an
+effect.
+
+This main use case for this is to clear the value going one way, with
+`fwd(plug())` or `rev(plug())`. See
+[directional operations](#directional-operations) for how to do this with
+operation objects.
+
+#### `lookup({ arrayPath, propPath })` and `lookdown({ arrayPath, propPath })`
+
+Replaces the value in the pipeline with the item in an array that matches it.
+See [the `lookup` operation](#lookup-operation).
+
+```javascript
+const def = [
+  'content.meta.authors[]',
+  lookup({ arrayPath: '^^.users[]', propPath: 'id' }),
+]
+```
+
+Here, `arrayPath` is the same as the path/pipeline given to `$lookup`, and
+`propPath` is the same as the `path` on the operation object.
 
 ### TypeScript
 

@@ -527,15 +527,6 @@ specified. In the example above, we have set `$iterate: true` on the mutation
 object, to signal that we want the mutation to be applied to each item of any
 array. See also [the `iterate` operation](#iterate-operation) for more.
 
-> Editors note: We should think through how we use the word "pipeline", as it is
-> sometimes ment to refer to an array of operations that a value may be
-> transformed through, other times any operation that could have been a part of
-> such a pipeline (the thinking is that it's a pipeline with one step), and we
-> also use the word to visualize a value going through a pipeline while it is
-> being transformed, and we refer to "the value in the pipeline". All of these
-> are related and makes sense when you look at the bigger picutre, but it may
-> not be clear when you just read a few paragraphs here and there.
-
 ### Dot notation paths
 
 A central building block of MapTransform is the path, which at the most basic
@@ -607,8 +598,6 @@ bracket notation is. So `content[].title` will return the object
 `{ content: [{ title: 'The title' }] }`, while `content.title[]` would return
 `{ content: { title: ['The title'] } }`, This will most likely work as you
 expect, as long as you use the brackets notation to guide MapTransform.
-
-> Editors note: We should give more complicated examples as well.
 
 Finally, you may include index numbers between the brackets, to only get a
 specific item. `tags[0].id` would get `'news'` from the data above. Use a
@@ -1029,8 +1018,7 @@ const def = [
 
 `$if`, `then`, and `else` in the object notation may be any type of pipeline
 definition. The `$if` (or condition) pipeline will always be run in forward
-mode, even if we are transforming in reverse mode. (Editor's note: Is this what
-we want? How does `$if` behave in rev?)
+mode, even if we are transforming in reverse mode.
 
 The `then` and `else` pipelines are both optional, and when omitted, will only
 pass on the current value in the pipeline. This means you can do
@@ -1864,7 +1852,7 @@ await mapTransform(def)(data)
 // --> { data: [{ id: 'ent1' }, { id: 'ent3' }, { id: 'ent5' }] }
 ```
 
-> Editors note: What happens if the value is not an array?
+When the value to sort is not an array, it is returned untouched.
 
 ### Reverse mapping
 
@@ -2220,6 +2208,10 @@ The following behaviours also differ from the default API, on purpose:
 - The `value` and `fixed` transformers are removed, but
   `{ $transform: 'value' }` and `{ $transform: 'fixed' }` still work as aliases
   for `$value` and `$fixed`.
+
+The condition pipeline of [the `if` operation](#if-operation) is always run in
+forward mode, also when we are transforming in reverse. This might change in
+v2.0.
 
 ### Operation functions
 

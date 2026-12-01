@@ -21,10 +21,12 @@ Some highlighted features:
   define how to transform the other way – from the target to the original (with
   some gotchas).
 
-This README is the reference for everything MapTransform can do. For a shorter
-introduction to how definitions are written, see
-[Writing MapTransform Pipelines](./WRITING_PIPELINES.md), a guide written for AI
-agents. It describes [the `next` version](#the-next-version).
+<!-- prettier-ignore -->
+> [!NOTE]
+> We're preparing for v2 of MapTransform and have a parallel
+> [`next` version](#the-next-version). It is not stable yet, so use at your own
+> risk. Also see [Writing MapTransform Pipelines](./WRITING_PIPELINES.md) for a
+> guide to writing pipelines in the next approach.
 
 ## Getting started
 
@@ -35,8 +37,10 @@ Requires node v18.19 or newer. We recommend using node v22 or newer.
 `map-transform/next` requires node v22 or newer. This will also be the lowest
 supported version for the upcoming v2.0 of `map-transform`.
 
-> [!NOTE] This package is native [ESM](https://nodejs.org/api/esm.html). See
-> this guide on how to
+<!-- prettier-ignore -->
+> [!NOTE]
+> This package is native [ESM](https://nodejs.org/api/esm.html). See this guide
+> on how to
 > [convert to or use ESM packages](https://gist.github.com/sindresorhus/a39789f98801d908bbc7ff3ecc99d99c).
 
 ### Installing
@@ -176,8 +180,10 @@ await mapTransform(def)(source, { target })
 // }
 ```
 
-> [!NOTE] A mutation object always creates a new object, so the target is only
-> used when a path sets on it. This might change in v2.0.
+<!-- prettier-ignore -->
+> [!NOTE]
+> A mutation object always creates a new object, so the target is only used when
+> a path sets on it. This might change in v2.0.
 
 Finally, if you're using the same `options` across several `mapTransform` calls,
 pass the same options object each time. Calls with the same options object share
@@ -185,19 +191,23 @@ prepared pipelines automatically, so a pipeline is only prepared once. Changing
 pipeline definitions on the options object after it has been used is not
 supported.
 
-> [!NOTE] We are preparing for an upcoming v2.0, which will include breaking
-> changes. The biggest change is that
-> [operation functions](#operation-functions) are removed, so that operation
-> objects are the only way of defining operations. You can already start using
-> the v2.0 implementation, see [the `next` version](#the-next-version).
+<!-- prettier-ignore -->
+> [!NOTE]
+> We are preparing for an upcoming v2.0, which will include breaking changes.
+> The biggest change is that [operation functions](#operation-functions) are
+> removed, so that operation objects are the only way of defining operations.
+> You can already start using the v2.0 implementation, see
+> [the `next` version](#the-next-version).
 
 ### The mutation object
 
 Think of a mutation object as a description of the object structure you want.
 
-> [!NOTE] Mutation objects were previously called "transform objects", and
-> "mapping objects" before that. We're changing our terminology to keep in line
-> with the [Integreat project](https://github.com/integreat-io/integreat), where
+<!-- prettier-ignore -->
+> [!NOTE]
+> Mutation objects were previously called "transform objects", and "mapping
+> objects" before that. We're changing our terminology to keep in line with the
+> [Integreat project](https://github.com/integreat-io/integreat), where
 > MapTransform originally started and was spawned out from.
 
 #### Keys on the mutation object
@@ -1374,7 +1384,9 @@ In reverse, the `path` will simply be used as a get path, getting the prop of
 the objects out of the objects, so to speak. (In the future, MapTransform
 _might_ support setting the items back on the array in reverse.)
 
-> [!NOTE] When `lookup` is called within a mutation object in
+<!-- prettier-ignore -->
+> [!NOTE]
+> When `lookup` is called within a mutation object in
 > [flipped mode](#flipping-a-mutation-object), it will behave in the opposite
 > way, looking up in reverse mode and just extracting `path` going forward.
 
